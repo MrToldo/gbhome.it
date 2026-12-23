@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex">
-<title>GB Suite · Nuova dashboard</title>
+<title>GB Suite · Dashboard</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
 <link rel="icon" type="image/x-icon" href="image/favicon.ico">
@@ -79,6 +79,33 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:10px 0 0;font
 @media(min-width:901px){.griglia #sezioneLista:not(.ripiegata){flex:1 1 0;min-height:240px;display:flex;flex-direction:column}.griglia #lista{flex:1;min-height:0;max-height:none}.griglia aside>section:not(#sezioneLista){flex:none}}
 h2 button.tendina{display:flex;align-items:center;gap:7px;width:100%;padding:0;background:none;color:inherit;font:inherit;letter-spacing:inherit;text-transform:inherit;text-align:left}h2 button.tendina::before{content:"▾";color:var(--dim)}.ripiegata h2 button.tendina::before{content:"▸"}h2 button.tendina:hover{color:var(--accent)}aside>.ripiegata>:not(h2){display:none!important}aside>.ripiegata>h2{margin:0}#mieiAvvisi{max-height:118px;overflow-y:auto}
 .griglia #posizioni .pos{display:flex;align-items:baseline;gap:10px;padding:5px 8px;margin-top:3px;font-family:var(--mono);font-size:12.5px}.griglia #posizioni .pos>.piccolo{display:none}.griglia #posizioni .pos>:first-child{flex:1}.griglia #posizioni .perc{order:1}.griglia #posizioni .soldi{order:2;min-width:84px}.griglia #posizioni .traguardo>:first-child{color:var(--giallo)}body:not(.griglia) .perc{display:none}
+/* ---------- Stile gbhome.it: barra sfumata, pillole, schede arrotondate ---------- */
+:root{--fioco:#5f6b83;--ombra:rgba(5,8,16,.55);--curva:cubic-bezier(.22,1,.36,1)}
+body{letter-spacing:.005em;-webkit-font-smoothing:antialiased;background:radial-gradient(900px 420px at 12% -160px,rgba(0,214,143,.09),transparent 70%),var(--bg)}::selection{background:rgba(0,214,143,.3)}
+*{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.14) transparent}
+button,input,select{transition:background .16s var(--curva),color .16s,box-shadow .2s,border-color .2s}
+body>header{padding:12px 18px;gap:10px 14px;background:rgba(16,20,31,.6);border-bottom-color:rgba(255,255,255,.05);box-shadow:0 10px 30px -18px var(--ombra);position:relative;z-index:5}
+.marca{display:flex;align-items:center;gap:12px;color:var(--text);text-decoration:none;margin-right:6px;border-radius:12px}.marca .logo{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;flex:none;background:linear-gradient(150deg,#00e69c,#00b478);box-shadow:0 8px 20px -8px rgba(0,214,143,.55),inset 0 1px 0 rgba(255,255,255,.3);transition:transform .18s var(--curva)}.marca:hover .logo{transform:translateY(-1px) rotate(-3deg)}
+.marca svg{width:21px;height:21px;stroke:#04140d;fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}.marca .nome{font-size:16px;letter-spacing:.12em;line-height:1;white-space:nowrap}.marca small{display:block;margin-top:5px;font-family:var(--mono);font-size:9px;font-weight:600;letter-spacing:.24em;text-transform:uppercase;color:var(--fioco)}
+body>header>.gruppo:not(#cerca){padding:4px;gap:2px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.05);border-radius:999px;align-items:center}body>header>.gruppo:not(#cerca) button{background:none;border-radius:999px;padding:6px 12px;font-size:12.5px}body>header>.gruppo:not(#cerca) button:hover{background:var(--panel-2)}
+body>header>.gruppo:not(#cerca) button.on{background:rgba(0,214,143,.14);color:#00e69c;box-shadow:inset 0 0 0 1px rgba(0,214,143,.28)}#pannelloEma button{border-radius:9px!important;background:var(--panel-2)!important}#finestra{border-radius:999px;border-color:transparent;padding:5px 8px;font-size:12.5px;font-weight:700;color:var(--dim)}
+#apriGriglia{border-radius:999px;padding:9px 17px!important}#apriGriglia.on{background:linear-gradient(160deg,#00e69c,#00b478);color:var(--ink);font-weight:800;box-shadow:0 6px 18px -6px rgba(0,214,143,.55)}
+#cerca{position:relative;gap:0}#cerca input{width:150px;border-radius:999px;padding:9px 58px 9px 15px;background:var(--panel)}#cerca input::placeholder{color:var(--fioco);font-family:var(--sans);font-weight:600;text-transform:none}#cerca input:focus{border-color:rgba(0,214,143,.5);outline:0;box-shadow:0 0 0 3px rgba(0,214,143,.13)}#cerca button{position:absolute;right:4px;top:4px;bottom:4px;padding:0 11px;border-radius:999px;font-size:12px}
+#mercato{display:flex;align-items:center;gap:9px;margin-left:auto;padding:8px 15px;border-radius:999px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.05);font-family:var(--mono);font-size:11.5px;font-weight:600;color:var(--dim)}body:not(.griglia) #mercato{display:none}#mercato i{width:7px;height:7px;border-radius:50%;background:var(--fioco)}#mercato[data-stato=aperto]{color:var(--text)}#mercato[data-stato=aperto] i{background:var(--accent);animation:battito 2.2s ease-out infinite}#mercato[data-stato=fuori] i{background:#f0b429}
+@keyframes battito{0%{box-shadow:0 0 0 0 rgba(0,214,143,.5)}70%,100%{box-shadow:0 0 0 7px rgba(0,214,143,0)}}
+#griglia{background:none;gap:12px;padding:14px}#carte{gap:14px}.griglia #grafico{visibility:hidden}
+.carta{border:1px solid rgba(255,255,255,.05);border-radius:18px;background:linear-gradient(180deg,color-mix(in srgb,var(--tinta,transparent) 9%,transparent),transparent 90px),var(--panel);box-shadow:0 14px 32px -24px var(--ombra);transition:border-color .2s,box-shadow .25s var(--curva)}.carta:hover{border-color:rgba(0,214,143,.45);box-shadow:0 22px 46px -22px var(--ombra),0 0 0 1px rgba(0,214,143,.1)}
+.testa{align-items:center;gap:9px;padding:11px 14px 7px 16px;font-size:13px;font-variant-numeric:tabular-nums;color:var(--text)}.testa:hover{background:none}.testa b{font-family:var(--sans);font-size:15px;font-weight:800;letter-spacing:.02em}.carta.tinta .testa::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--tinta);box-shadow:0 0 8px var(--tinta)}
+.testa .borsa{padding:2px 7px;border-radius:999px;background:rgba(255,255,255,.05);font-size:9.5px;letter-spacing:.06em;color:var(--dim)}.testa .borsa:empty{visibility:hidden}.testa .su,.testa .giu{padding:3px 9px;border-radius:999px;font-size:12px}.testa .su{background:rgba(0,214,143,.13)}.testa .giu{background:rgba(255,92,114,.13)}.testa .su:empty,.testa .giu:empty{display:none}
+.attesa{background:none}#pagine button{border-radius:999px;padding:8px 16px}#numeroPagina{font-family:var(--mono);font-size:12px}
+aside{padding:14px;background:rgba(16,20,31,.35);border-left-color:rgba(255,255,255,.05)}aside>section{background:var(--panel);border-color:rgba(255,255,255,.05);border-radius:18px;padding:15px 16px;box-shadow:0 14px 32px -24px var(--ombra)}
+aside h2{font-weight:800;letter-spacing:.08em}h2 button.tendina{gap:9px}h2 button.tendina::before{content:""!important;width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 8px var(--accent);flex:none}h2 button.tendina::after{content:"";width:7px;height:7px;margin:-4px 3px 0 auto;border:solid var(--fioco);border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform .2s var(--curva)}.ripiegata h2 button.tendina::after{transform:rotate(-45deg);margin-top:0}
+.titolo{border-radius:10px;padding:4px 8px}.titolo .nome{font-family:var(--sans);font-weight:700;font-size:13px}.titolo small{font-family:var(--mono);font-size:9.5px;color:var(--fioco)}.titolo .var,.griglia #posizioni .pos{font-variant-numeric:tabular-nums}.titolo .via{opacity:0}.titolo:hover .via,.titolo .via:focus-visible{opacity:.7}@media(hover:none){.titolo .via{opacity:.5}}
+.pos{border-radius:12px}.griglia #posizioni .pos{padding:7px 11px;margin-top:5px;background:rgba(255,255,255,.035)}.griglia #posizioni .pos:hover{background:var(--hover)}.griglia #posizioni .pos>:first-child{font-family:var(--sans);font-weight:800;font-size:13px}aside input,aside form button{border-radius:11px}
+.titolo{grid-template-columns:14px 13px minmax(0,1fr) auto 18px;padding:2px 8px}.titolo input{width:14px;height:14px}.titolo .nome{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(min-width:901px) and (max-height:800px){.griglia aside{padding:10px;gap:8px}.griglia aside>section{padding:10px 14px}.griglia aside h2{margin-bottom:6px}.griglia #posizioni .pos{padding:4px 10px;margin-top:3px}.griglia #contaLista{display:none}.griglia #sezioneLista form{margin-top:8px}.griglia #sezioneLista details{margin-top:6px}}
+@media(max-width:900px){#mercato{margin-left:0}.marca small{display:none}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media(max-width:900px){body{height:auto;overflow:auto}main{flex-direction:column}#strumenti{width:auto;flex-direction:row;overflow-x:auto}#strumenti hr,#strumenti button::after{display:none}#area{flex:none;height:65vh}.griglia #area{height:auto}.griglia #griglia{position:static}.griglia #grafico,.griglia #messaggio{display:none}#carte{grid-template-columns:1fr;grid-template-rows:none;grid-auto-rows:260px}aside{width:auto}.quota{margin-left:0}}
 @media(max-height:480px){#strumenti{overflow-y:auto}#strumenti button::after{display:none}}
 </style>
@@ -96,14 +123,14 @@ h2 button.tendina{display:flex;align-items:center;gap:7px;width:100%;padding:0;b
   })();
 </script>
 <!-- Il numero di versione cambia a ogni pubblicazione: cosi' il browser non mescola file nuovi e vecchi. -->
-<script type="importmap">{"imports":{"./nuova/griglia.mjs":"./nuova/griglia.mjs?v=20261223d","./nuova/comune.mjs":"./nuova/comune.mjs?v=20261223d","./nuova/motore.mjs":"./nuova/motore.mjs?v=20261223d","./nuova/bilanci.mjs":"./nuova/bilanci.mjs?v=20261223d","./nuova/avvisi.mjs":"./nuova/avvisi.mjs?v=20261223d"}}</script>
+<script type="importmap">{"imports":{"./nuova/griglia.mjs":"./nuova/griglia.mjs?v=20261223e","./nuova/comune.mjs":"./nuova/comune.mjs?v=20261223e","./nuova/motore.mjs":"./nuova/motore.mjs?v=20261223e","./nuova/bilanci.mjs":"./nuova/bilanci.mjs?v=20261223e","./nuova/avvisi.mjs":"./nuova/avvisi.mjs?v=20261223e"}}</script>
 <script src="nuova/vendor/klinecharts-10.1.1.min.js"></script>
 </head>
 <body>
 <header>
-  <div class="marca">GB <b>SUITE</b></div>
+  <a class="marca" href="hub.html" aria-label="Torna alla Hub"><span class="logo" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 15l4-5 4 3 5-7"/><path d="M14 6h5v5"/></svg></span><span class="nome">GB <b>SUITE</b><small>Dashboard</small></span></a>
   <button id="apriGriglia" title="Tutti i titoli della lista insieme (tasto G)">Griglia</button>
-  <form id="cerca" class="gruppo"><input id="simbolo" aria-label="Simbolo" maxlength="18" autocomplete="off" spellcheck="false"><button>Apri</button></form>
+  <form id="cerca" class="gruppo"><input id="simbolo" placeholder="Simbolo" aria-label="Simbolo" maxlength="18" autocomplete="off" spellcheck="false"><button>Apri</button></form>
   <div class="gruppo" id="tf"><button data-v="H4">H4</button><button data-v="D">D</button><button data-v="W">W</button></div>
   <div class="gruppo" id="ore"><button data-v="seduta" title="Solo seduta regolare, 15:30-22:00 ora italiana">Seduta</button><button data-v="estesa" title="Anche notte, pre-apertura e dopo chiusura">23 ore</button></div>
   <div class="gruppo" id="tipo"><button data-v="candle_solid">Candele</button><button data-v="heikin" title="Candele smussate: mostrano meglio la tendenza, ma i loro prezzi non sono quelli reali">Heikin Ashi</button><button data-v="unite" title="Ogni candela parte dalla chiusura precedente: il salto di prezzo finisce dentro la candela">Senza gap</button><button data-v="area">Linea</button></div>
@@ -111,6 +138,7 @@ h2 button.tendina{display:flex;align-items:center;gap:7px;width:100%;padding:0;b
     <div id="menuEma"><button id="apriEma" aria-expanded="false" aria-controls="pannelloEma">EMA</button>
       <div id="pannelloEma" hidden><div id="listaEma"></div><button id="aggiungiEma">+ Aggiungi EMA</button><p class="piccolo" id="notaEma" hidden></p></div></div></div>
   <div class="gruppo" id="approfondisci"><button id="apriScheda">Bilancio completo</button><button id="apriNotizie">Notizie</button><button id="apriAnalisi" data-locale>Analisi</button></div>
+  <div id="mercato" hidden><i></i><span></span></div>
   <div class="quota"><span id="prezzo">–</span><span id="variazione"></span><span class="piccolo" id="fonte"></span></div>
 </header>
 <div id="avviso" role="status" hidden></div>
@@ -194,6 +222,6 @@ h2 button.tendina{display:flex;align-items:center;gap:7px;width:100%;padding:0;b
 <dialog id="scheda" aria-labelledby="titoloScheda"><header><h2 id="titoloScheda"></h2>
   <div class="gruppo" id="schede"><button data-v="conto">Conto economico</button><button data-v="patrimoniale">Stato patrimoniale</button><button data-v="flussi">Flussi di cassa</button><button data-v="indici">Indici</button><button data-v="documenti">Relazioni e documenti</button><button data-v="notizie">Notizie</button><button data-v="analisi" data-locale>Analisi di Claude</button></div>
   <div class="gruppo" id="passo"><button data-v="trimestri">Trimestri</button><button data-v="anni">Anni</button></div><button id="chiudiScheda" aria-label="Chiudi">×</button></header><div id="corpoScheda"></div></dialog>
-<script type="module" src="nuova/pagina.mjs?v=20261223d"></script>
+<script type="module" src="nuova/pagina.mjs?v=20261223e"></script>
 </body>
 </html>

@@ -1,5 +1,5 @@
 /* Lista dei titoli e griglia con piu' grafici insieme (9 per pagina). Il grafico grande resta in pagina.mjs. */
-import { inizioCandela, inSeduta } from "./comune.mjs";
+import { inizioCandela, inSeduta, fase, oraNY, daNY, APERTURA } from "./comune.mjs";
 const $ = id => document.getElementById(id), PER_PAGINA = 9;
 const TINTE = { none: ["Nessuno", null], green: ["Verde", "#00d68f"], red: ["Rosso", "#ff3b5c"], orange: ["Arancione", "#ff9f43"], yellow: ["Giallo", "#ffd43b"], purple: ["Viola", "#a855f7"] };
 const BORSE_USA = ["NASDAQ", "NYSE", "AMEX", "ARCA", "NYSEARCA", "BATS", "CBOE", "TXSE"], SIMBOLO = /^[A-Z][A-Z0-9.-]{0,9}$/;
@@ -82,9 +82,17 @@ export function avviaGriglia({ K, api, pref, ricorda, crea, segno, eur, PERIODI,
       else if (t > u.timestamp) { const n = { timestamp: t, open: p.prezzo, high: p.prezzo, low: p.prezzo, close: p.prezzo, volume: 0 }; c.dati.push(n); c.live({ ...n }); }
     }
   }
+  /* Stato della borsa in alto a destra. Nei festivi l'orologio non basta: se non arrivano prezzi nuovi la borsa e' ferma. */
+  const orario = t => new Date(t).toLocaleTimeString("it-IT", { timeStyle: "short", timeZone: "Europe/Rome" });
+  function mercato() {
+    const ore = Object.values(prezzi).map(p => p?.ora).filter(Boolean), ora = Date.now(); if (!ore.length) return;
+    const f = ora - Math.max(...ore) < 600000 ? fase(ora) : "mercato fermo", m = $("mercato"); m.hidden = false;
+    m.dataset.stato = f === "seduta" ? "aperto" : ["pausa", "mercato fermo"].includes(f) ? "fermo" : "fuori";
+    m.lastElementChild.textContent = { seduta: "Mercato aperto", "pre-apertura": "Pre-apertura · apre alle " + orario(daNY(oraNY(ora).giorno, APERTURA)), "dopo chiusura": "Dopo chiusura", notte: "Scambi notturni", pausa: "Mercato chiuso", "mercato fermo": "Mercato chiuso" }[f];
+  }
   async function aggiornaPrezzi() {
     clearTimeout(timer);
-    if (!document.hidden && titoli.length) try { prezzi = await api("prezzi", { simboli: titoli.slice(0, 60).map(t => t.simbolo).join(",") }); mostraPrezzi(); } catch {} /* resta l'ultimo prezzo letto */
+    if (!document.hidden && titoli.length) try { prezzi = await api("prezzi", { simboli: titoli.slice(0, 60).map(t => t.simbolo).join(",") }); mostraPrezzi(); mercato(); } catch {} /* resta l'ultimo prezzo letto */
     clearTimeout(timer); timer = setTimeout(aggiornaPrezzi, aperta() ? 1000 : 5000);
   }
 
@@ -124,7 +132,7 @@ export function avviaGriglia({ K, api, pref, ricorda, crea, segno, eur, PERIODI,
     for (const s of [...carte.keys()]) if (!qui.some(t => t.simbolo === s)) chiudiCarta(s);
     const colonne = n <= 1 ? 1 : n <= 4 ? 2 : 3; $("carte").style.setProperty("--colonne", colonne); $("carte").style.setProperty("--righe", Math.max(1, Math.ceil(n / colonne)));
     qui.forEach((t, i) => {
-      const vecchia = carte.get(t.simbolo), c = vecchia || nuovaCarta(t); c.nodo.style.order = i; c.nodo.style.setProperty("--tinta", TINTE[t.colore]?.[1] || "transparent"); c.nodo.querySelector(".borsa").textContent = t.borsa || "";
+      const vecchia = carte.get(t.simbolo), c = vecchia || nuovaCarta(t); c.nodo.style.order = i; c.nodo.style.setProperty("--tinta", TINTE[t.colore]?.[1] || "transparent"); c.nodo.classList.toggle("tinta", !!TINTE[t.colore]?.[1]); c.nodo.querySelector(".borsa").textContent = t.borsa || "";
       if (!vecchia || ricarica) riempi(t.simbolo, c);
     });
     $("vuota").hidden = n > 0; $("vuota").textContent = !caricata ? "Carico la lista…" : titoli.length ? "Nessun titolo selezionato: metti una spunta nella lista a destra." : "La lista è vuota: aggiungi un titolo o importa quella di gbhome.it.";
