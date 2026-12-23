@@ -44,6 +44,8 @@ pref.indicatori = pref.indicatori.filter(x => ["VOL", "SP500", "BIL", "PE"].incl
 if (![7, 30, 91, 365].includes(pref.finestra)) pref.finestra = 30;
 if (!pref.conBilanci) { pref.conBilanci = true; pref.indicatori = [...new Set([...pref.indicatori, "SP500", "BIL", "PE"])]; }
 if (mandate && !daMandare) mandate = foto(); /* dopo le sistemazioni qui sopra, che non sono scelte tue */
+/* Ogni apertura parte dalla griglia, a candele giornaliere; ricaricando la pagina si resta dove si era. */
+if (performance.getEntriesByType("navigation")[0]?.type !== "reload") Object.assign(pref, { vista: "griglia", tf: "D", tipo: "candle_solid" });
 let invio = Promise.resolve();
 function ricorda() {
   try { localStorage.setItem("gb_nuova_dashboard", JSON.stringify(pref)); } catch {}
@@ -318,6 +320,26 @@ K.registerIndicator({ name: "PE", shortName: "P/E", precision: 1, calcParams: []
   figures: [{ key: "pe", title: "Titolo: ", type: "line" }, { key: "mediana", title: "Mediana: ", type: "line" }],
   styles: { lines: [{ style: "solid", smooth: false, size: 1.5, dashedValue: [2, 2], color: VIOLA }, { style: "dashed", smooth: false, size: 1, dashedValue: [4, 4], color: "#9aa5bb" }] },
   calc: elenco => elenco.map(d => { const u = noti(d.timestamp + DURATA[pref.tf])?.eps12; return u > 0 ? { pe: d.close / u, mediana: bilanci.pe?.mediana } : {}; }) });
+
+/* ---------- Heikin Ashi ---------- */
+/* Disegnate sopra le candele vere, rese invisibili: prezzo, EMA, disegni e volume profile restano sui prezzi reali. */
+K.registerIndicator({ name: "HA", shortName: "HA", series: "price", precision: 2, calcParams: [], figures: [{ key: "alto" }, { key: "basso" }],
+  calc: elenco => { let p = null; return elenco.map(d => { const chiude = (d.open + d.high + d.low + d.close) / 4, apre = p ? (p.apre + p.chiude) / 2 : (d.open + d.close) / 2; return p = { apre, chiude, alto: Math.max(d.high, apre, chiude), basso: Math.min(d.low, apre, chiude) }; }); },
+  createTooltipDataSource: () => ({ name: "", calcParamsText: "", features: [], legends: [] }),
+  draw: ({ ctx, chart, indicator, xAxis, yAxis }) => {
+    const { from, to } = chart.getVisibleRange(), largo = Math.max(1, Math.floor(chart.getBarSpace().gapBar)), y = v => Math.round(yAxis.convertToPixel(v));
+    for (let i = from; i < to; i++) {
+      const r = indicator.result[i]; if (!r) continue;
+      const x = Math.round(xAxis.convertToPixel(i)), su = y(Math.max(r.apre, r.chiude)), giu = y(Math.min(r.apre, r.chiude)), alto = y(r.alto);
+      ctx.fillStyle = r.chiude >= r.apre ? "#00d68f" : "#ff5c72"; ctx.fillRect(x, alto, 1, Math.max(1, y(r.basso) - alto)); ctx.fillRect(x - Math.floor(largo / 2), su, largo, Math.max(1, giu - su));
+    }
+    return true;
+  } });
+const BARRE = { upColor: "#00d68f", downColor: "#ff5c72", noChangeColor: "#9aa5bb", upBorderColor: "#00d68f", downBorderColor: "#ff5c72", noChangeBorderColor: "#9aa5bb", upWickColor: "#00d68f", downWickColor: "#ff5c72", noChangeWickColor: "#9aa5bb" };
+function vesti(grafico, tipo) {
+  const ha = tipo === "heikin"; grafico.setStyles({ candle: { type: ha ? "candle_solid" : tipo, bar: ha ? Object.fromEntries(Object.keys(BARRE).map(k => [k, "transparent"])) : BARRE } });
+  grafico.removeIndicator({ name: "HA" }); if (ha) grafico.createIndicator({ name: "HA", paneId: "candle_pane", zLevel: -1 }, true);
+}
 
 /* ---------- Grafico ---------- */
 const g = K.init("grafico", {
@@ -967,10 +989,12 @@ function elencoPosizioni(collegato = true) {
     else $("posizioni").replaceChildren(...posizioni.map(p => {
       const b = document.createElement("button"); b.className = "pos"; b.disabled = !p.azione; b.title = p.nome;
       const perc = resa(p) === null ? "" : ` (${segno(resa(p))}%)`, n = p.ingressi.length, meta = uscita(p);
-      const celle = [[p.simbolo + (p.acquisto ? "" : " · short"), ""], [p.risultato === null ? "n.d." : segno(p.risultato) + " $", p.risultato < 0 ? "giu" : "su"],
+      const celle = [[p.simbolo + (p.acquisto ? "" : " · short"), ""], [p.risultato === null ? "n.d." : segno(p.risultato) + " $", "soldi " + (p.risultato < 0 ? "giu" : "su")],
         [`${quote(p.quantita)} a ${p.media ? eur.format(p.media) : "–"}${n > 1 ? ` (media di ${n})` : ""}${p.cfd === "misto" ? " · in parte CFD" : p.cfd ? " · CFD" : ""}${p.copia ? " · copy" : ""}`, "piccolo"], [`${eur.format(p.investito)} $${perc}`, "piccolo"]];
       if (p.mercato != null && resa(p) !== null) { const d = p.acquisto ? resa(p) - p.mercato : null; celle.push([`S&P 500 ${segno(p.mercato)}%${d === null ? "" : ` · tu ${segno(d)} punti`}`, "piccolo meta"]); }
       if (meta > 0) celle.push([`+${pref.obiettivo}% a ${eur.format(meta)}${raggiunto(p) ? " · raggiunto: cerca l'uscita" : ""}`, "piccolo meta" + (raggiunto(p) ? " raggiunto" : "")]);
+      if (resa(p) !== null) celle.push([segno(resa(p)) + "%", "perc " + (resa(p) < 0 ? "giu" : "su")]); /* si vede solo con la griglia aperta */
+      if (raggiunto(p)) { b.classList.add("traguardo"); b.title += " · obiettivo raggiunto"; }
       for (const [t, c] of celle) { const s = document.createElement("span"); s.textContent = t; s.className = c; b.append(s); }
       b.onclick = () => vai(p.simbolo); return b;
     }));
@@ -1017,7 +1041,7 @@ $("scollega").onclick = () => { if (confirm("Scollegare Telegram? Gli avvisi si 
 $("obiettivo").addEventListener("change", () => caricaAvvisi({ obiettivo: pref.obiettivo }));
 
 /* ---------- Griglia ---------- */
-const griglia = avviaGriglia({ K, api, pref, ricorda, crea, segno, eur, PERIODI, vai, posizioni: () => posizioni,
+const griglia = avviaGriglia({ K, api, pref, ricorda, crea, segno, eur, PERIODI, vai, vesti, posizioni: () => posizioni,
   stiliBase: () => K.utils.clone(g.getStyles()),
   /* Prima di coprire il grafico grande: ferma prezzi e disegni in corso e salva. */
   lascia: () => { giro++; pronto = false; annulla(); mostra(null); scrivi(); contesto = null; if ($("scheda").open) $("scheda").close(); avvisoEsempio = ""; avvisa(); },
@@ -1033,7 +1057,7 @@ addEventListener("keydown", e => { if (e.key.toLowerCase() === "g" && !e.ctrlKey
 $("cerca").onsubmit = e => { e.preventDefault(); const s = $("simbolo").value.trim().toUpperCase().replace(/^[A-Z]+\s*:\s*/, ""); if (s) { pref.simbolo = s; $("simbolo").blur(); apri(); } };
 $("tf").onclick = e => { const v = e.target.dataset.v; if (v && v !== pref.tf) { pref.tf = v; ricarica(); } };
 $("ore").onclick = e => { const v = e.target.dataset.v; if (v && v !== pref.ore) { pref.ore = v; apri(); } };
-$("tipo").onclick = e => { const v = e.target.dataset.v; if (v) { pref.tipo = v; g.setStyles({ candle: { type: v } }); attivo("tipo", x => x === v); griglia.tipo(v); ricorda(); } };
+$("tipo").onclick = e => { const v = e.target.dataset.v; if (v) { pref.tipo = v; vesti(g, v); attivo("tipo", x => x === v); griglia.tipo(v); ricorda(); } };
 $("indicatori").onclick = e => {
   const v = e.target.dataset.v; if (!v) return;
   const si = !pref.indicatori.includes(v); pref.indicatori = si ? [...pref.indicatori, v] : pref.indicatori.filter(x => x !== v);
@@ -1041,7 +1065,7 @@ $("indicatori").onclick = e => {
 };
 $("finestra").value = pref.finestra;
 $("finestra").onchange = e => { pref.finestra = +e.target.value; disegnaMercato(); ricorda(); };
-g.setStyles({ candle: { type: pref.tipo } });
+vesti(g, pref.tipo);
 if (pref.indicatori.includes("VOL")) volumi();
 elencoEma(); disegnaEma();
 $("vpVisibile").classList.toggle("on", pref.visibile);

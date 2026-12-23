@@ -819,9 +819,9 @@ const server = http.createServer(async (req, res) => {
     if (!["GET", "PUT"].includes(req.method)) throw new Errore(405, "Metodo non consentito");
     const u = new URL(req.url, "http://" + host);
     if (u.pathname.startsWith("/api/")) return rispondi(200, "application/json; charset=utf-8", JSON.stringify(await api(req, u)));
-    const p = u.pathname === "/" ? "/dashboard-nuova.html" : u.pathname;
+    const p = u.pathname === "/" ? "/dashboard.html" : u.pathname;
     /* Elenco chiuso: il file delle chiavi non e' raggiungibile. */
-    if (p !== "/dashboard-nuova.html" && !/^\/(nuova|nuova\/vendor|image)\/[\w.-]+$/.test(p)) throw new Errore(404, "Non trovato");
+    if (p !== "/dashboard.html" && !/^\/(nuova|nuova\/vendor|image)\/[\w.-]+$/.test(p)) throw new Errore(404, "Non trovato");
     const file = await readFile(path.join(RADICE, p)).catch(() => { throw new Errore(404, "Non trovato"); });
     rispondi(200, (TIPI[path.extname(p)] || "text/plain") + (/\.(html|m?js)$/.test(p) ? "; charset=utf-8" : ""), file);
   } catch (e) {

@@ -4,7 +4,7 @@ const $ = id => document.getElementById(id), PER_PAGINA = 9;
 const TINTE = { none: ["Nessuno", null], green: ["Verde", "#00d68f"], red: ["Rosso", "#ff3b5c"], orange: ["Arancione", "#ff9f43"], yellow: ["Giallo", "#ffd43b"], purple: ["Viola", "#a855f7"] };
 const BORSE_USA = ["NASDAQ", "NYSE", "AMEX", "ARCA", "NYSEARCA", "BATS", "CBOE", "TXSE"], SIMBOLO = /^[A-Z][A-Z0-9.-]{0,9}$/;
 
-export function avviaGriglia({ K, api, pref, ricorda, crea, segno, eur, PERIODI, stiliBase, vai, disegno, posizioni, lascia }) {
+export function avviaGriglia({ K, api, pref, ricorda, crea, segno, eur, PERIODI, stiliBase, vai, vesti, disegno, posizioni, lascia }) {
   let titoli = [], pagina = 0, prezzi = {}, carte = new Map(), timer = null, trascinato = null, caricata = false, coloreAperto = null;
   const aperta = () => pref.vista === "griglia", attivi = () => titoli.filter(t => t.attivo), nota = t => { $("notaLista").textContent = t; $("notaLista").hidden = !t; };
 
@@ -98,7 +98,7 @@ export function avviaGriglia({ K, api, pref, ricorda, crea, segno, eur, PERIODI,
     let giu = null; tela.addEventListener("pointerdown", e => { giu = [e.clientX, e.clientY]; }, true);
     tela.addEventListener("click", e => { if (giu && Math.hypot(e.clientX - giu[0], e.clientY - giu[1]) < 4) vai(t.simbolo); });
     const grafico = K.init(tela, { locale: "it-IT", timezone: "Europe/Rome" }), c = { nodo, tela, prezzo, var: v, stato, grafico, dati: null, live: null, tf: null, giro: 0, osserva: new ResizeObserver(() => grafico.resize()) };
-    grafico.setStyles(stiliBase()); grafico.setStyles({ candle: { type: pref.tipo, tooltip: { showRule: "none" }, priceMark: { high: { show: false }, low: { show: false } } } });
+    grafico.setStyles(stiliBase()); grafico.setStyles({ candle: { tooltip: { showRule: "none" }, priceMark: { high: { show: false }, low: { show: false } } } }); vesti(grafico, pref.tipo);
     grafico.setDataLoader({ getBars: ({ callback }) => callback((c.dati || []).map(d => ({ ...d })), false), subscribeBar: ({ callback }) => { c.live = callback; }, unsubscribeBar: () => { c.live = null; } });
     c.osserva.observe(tela); carte.set(t.simbolo, c); return c;
   }
@@ -147,5 +147,5 @@ export function avviaGriglia({ K, api, pref, ricorda, crea, segno, eur, PERIODI,
       aggiornaPrezzi(); completaBorse();
     } catch (e) { nota(e.message); $("nuovoTitolo").querySelector("button").disabled = true; } /* lista illeggibile: non la sovrascrivo */
   }
-  return { apri, chiudi, aperta, carica, tipo: v => { for (const c of carte.values()) c.grafico.setStyles({ candle: { type: v } }); }, posizioni: () => { for (const [s, c] of carte) segnaPosizione(s, c); } };
+  return { apri, chiudi, aperta, carica, tipo: v => { for (const c of carte.values()) vesti(c.grafico, v); }, posizioni: () => { for (const [s, c] of carte) segnaPosizione(s, c); } };
 }
