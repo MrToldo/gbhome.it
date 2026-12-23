@@ -1082,5 +1082,5 @@ if (pref.indicatori.includes("VOL")) volumi();
 elencoEma(); disegnaEma();
 $("vpVisibile").classList.toggle("on", pref.visibile);
 api("modelli").then(m => { modelli = m; if (!$("scelto").hidden) elencoModelli(); }).catch(() => {}); /* senza server ci pensa apri() ad avvisare */
-window.__gb = { g, miei }; /* per le verifiche */
+window.__gb = { g, miei, carte: griglia.carte }; /* per le verifiche */
 ricarica(); griglia.carica(); aggiornaPosizioni(); aggiornaChiuse(); caricaAvvisi({ obiettivo: pref.obiettivo });

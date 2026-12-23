@@ -453,8 +453,9 @@ export async function motore(nome, p = {}, opzioni) {
   if (nome === "lista") return manda ? scrivi("lista", { titoli: d }) : (await archivio("lista", "titoli")).titoli ?? null;
   if (nome === "prezzi" || nome === "borse") { const s = [...new Set((p.simboli || "").toUpperCase().split(",").filter(x => SIMBOLO.test(x)))].slice(0, nome === "borse" ? 300 : 60); return !s.length ? {} : nome === "borse" ? borse(s) : prezzi(s); }
   const simbolo = (p.simbolo || "").toUpperCase(), estesa = p.ore === "estesa"; if (!SIMBOLO.test(simbolo)) throw new Errore(400, "Simbolo non valido");
-  if (nome === "candele") return candele(simbolo, p.tf, estesa);
-  if (nome === "mini") return mini(simbolo, p.tf);
+  /* Copie: la pagina aggiorna l'ultima candela col prezzo dal vivo e non deve toccare quelle tenute in memoria. */
+  if (nome === "candele") return structuredClone(await candele(simbolo, p.tf, estesa));
+  if (nome === "mini") return structuredClone(await mini(simbolo, p.tf));
   if (nome === "prezzo") return prezzo(simbolo);
   if (nome === "bilanci") return bilanci(simbolo);
   if (nome === "notizie") return notizie(simbolo);

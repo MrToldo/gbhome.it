@@ -72,11 +72,18 @@ export function avviaGriglia({ K, api, pref, ricorda, crea, segno, eur, PERIODI,
 
   /* ---------- Prezzi ---------- */
   const variazione = p => p?.prezzo && p.chiusura ? (p.prezzo / p.chiusura - 1) * 100 : null;
+  /* Fuori dalla seduta le candele sono ferme: il prezzo attuale si muove su una linea gialla, come nel grafico grande. */
+  function adesso(c, p, v) {
+    const o = c.grafico.getOverlays({ groupId: "adesso" })[0];
+    if (!c.dati?.length || c.esempio || !p?.prezzo || inSeduta(p.ora || Date.now())) { if (o) c.grafico.removeOverlay({ groupId: "adesso" }); return; }
+    const nuovo = { points: [{ timestamp: c.dati.at(-1).timestamp, value: p.prezzo }], extendData: { testo: `Adesso ${eur.format(p.prezzo)}${v === null ? "" : ` · ${segno(v)}%`}`, colore: "#ffd43b", segnala: true } };
+    if (o) c.grafico.overrideOverlay({ id: o.id, ...nuovo }); else c.grafico.createOverlay({ name: "posizione", groupId: "adesso", paneId: "candle_pane", lock: true, ...nuovo });
+  }
   function mostraPrezzi() {
     for (const r of $("lista").querySelectorAll(".titolo")) { const v = variazione(prezzi[r.dataset.simbolo]), s = r.querySelector(".var"); s.textContent = v === null ? "" : segno(v) + "%"; s.className = "var " + (v < 0 ? "giu" : "su"); }
     for (const [s, c] of carte) {
       const p = prezzi[s], v = variazione(p); if (p?.prezzo) c.prezzo.textContent = eur.format(p.prezzo); c.var.textContent = v === null ? "" : segno(v) + "%"; c.var.className = v < 0 ? "giu" : "su";
-      const u = c.dati?.at(-1); if (!u || !c.live || c.esempio || !p?.ora || p.ritardato || !inSeduta(p.ora)) continue;
+      adesso(c, p, v); const u = c.dati?.at(-1); if (!u || !c.live || c.esempio || !p?.ora || p.ritardato || !inSeduta(p.ora)) continue;
       const t = inizioCandela(p.ora, c.tf);
       if (t === u.timestamp) { u.close = p.prezzo; u.high = Math.max(u.high, p.prezzo); u.low = Math.min(u.low, p.prezzo); c.live({ ...u }); }
       else if (t > u.timestamp) { const n = { timestamp: t, open: p.prezzo, high: p.prezzo, low: p.prezzo, close: p.prezzo, volume: 0 }; c.dati.push(n); c.live({ ...n }); }
@@ -85,7 +92,7 @@ export function avviaGriglia({ K, api, pref, ricorda, crea, segno, eur, PERIODI,
   async function aggiornaPrezzi() {
     clearTimeout(timer);
     if (!document.hidden && titoli.length) try { prezzi = await api("prezzi", { simboli: titoli.slice(0, 60).map(t => t.simbolo).join(",") }); mostraPrezzi(); } catch {} /* resta l'ultimo prezzo letto */
-    clearTimeout(timer); timer = setTimeout(aggiornaPrezzi, aperta() ? 2000 : 5000);
+    clearTimeout(timer); timer = setTimeout(aggiornaPrezzi, aperta() ? 1000 : 5000);
   }
 
   /* ---------- Griglia ---------- */
@@ -147,5 +154,5 @@ export function avviaGriglia({ K, api, pref, ricorda, crea, segno, eur, PERIODI,
       aggiornaPrezzi(); completaBorse();
     } catch (e) { nota(e.message); $("nuovoTitolo").querySelector("button").disabled = true; } /* lista illeggibile: non la sovrascrivo */
   }
-  return { apri, chiudi, aperta, carica, tipo: v => { for (const c of carte.values()) vesti(c.grafico, v); }, posizioni: () => { for (const [s, c] of carte) segnaPosizione(s, c); } };
+  return { carte, apri, chiudi, aperta, carica, tipo: v => { for (const c of carte.values()) vesti(c.grafico, v); }, posizioni: () => { for (const [s, c] of carte) segnaPosizione(s, c); } };
 }
