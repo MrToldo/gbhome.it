@@ -95,6 +95,8 @@ h2 button.tendina{display:flex;align-items:center;gap:7px;width:100%;padding:0;b
     return true;
   })();
 </script>
+<!-- Il numero di versione cambia a ogni pubblicazione: cosi' il browser non mescola file nuovi e vecchi. -->
+<script type="importmap">{"imports":{"./nuova/griglia.mjs":"./nuova/griglia.mjs?v=20261223d","./nuova/comune.mjs":"./nuova/comune.mjs?v=20261223d","./nuova/motore.mjs":"./nuova/motore.mjs?v=20261223d","./nuova/bilanci.mjs":"./nuova/bilanci.mjs?v=20261223d","./nuova/avvisi.mjs":"./nuova/avvisi.mjs?v=20261223d"}}</script>
 <script src="nuova/vendor/klinecharts-10.1.1.min.js"></script>
 </head>
 <body>
@@ -192,6 +194,6 @@ h2 button.tendina{display:flex;align-items:center;gap:7px;width:100%;padding:0;b
 <dialog id="scheda" aria-labelledby="titoloScheda"><header><h2 id="titoloScheda"></h2>
   <div class="gruppo" id="schede"><button data-v="conto">Conto economico</button><button data-v="patrimoniale">Stato patrimoniale</button><button data-v="flussi">Flussi di cassa</button><button data-v="indici">Indici</button><button data-v="documenti">Relazioni e documenti</button><button data-v="notizie">Notizie</button><button data-v="analisi" data-locale>Analisi di Claude</button></div>
   <div class="gruppo" id="passo"><button data-v="trimestri">Trimestri</button><button data-v="anni">Anni</button></div><button id="chiudiScheda" aria-label="Chiudi">×</button></header><div id="corpoScheda"></div></dialog>
-<script type="module" src="nuova/pagina.mjs"></script>
+<script type="module" src="nuova/pagina.mjs?v=20261223d"></script>
 </body>
 </html>

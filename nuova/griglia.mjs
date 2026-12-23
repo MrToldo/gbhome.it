@@ -4,7 +4,7 @@ const $ = id => document.getElementById(id), PER_PAGINA = 9;
 const TINTE = { none: ["Nessuno", null], green: ["Verde", "#00d68f"], red: ["Rosso", "#ff3b5c"], orange: ["Arancione", "#ff9f43"], yellow: ["Giallo", "#ffd43b"], purple: ["Viola", "#a855f7"] };
 const BORSE_USA = ["NASDAQ", "NYSE", "AMEX", "ARCA", "NYSEARCA", "BATS", "CBOE", "TXSE"], SIMBOLO = /^[A-Z][A-Z0-9.-]{0,9}$/;
 
-export function avviaGriglia({ K, api, pref, ricorda, crea, segno, eur, PERIODI, stiliBase, vai, vesti, disegno, posizioni, lascia }) {
+export function avviaGriglia({ K, api, pref, ricorda, crea, segno, eur, PERIODI, stiliBase, vai, vesti, prezzoVivo, disegno, posizioni, lascia }) {
   let titoli = [], pagina = 0, prezzi = {}, carte = new Map(), timer = null, trascinato = null, caricata = false, coloreAperto = null;
   const aperta = () => pref.vista === "griglia", attivi = () => titoli.filter(t => t.attivo), nota = t => { $("notaLista").textContent = t; $("notaLista").hidden = !t; };
 
@@ -72,18 +72,11 @@ export function avviaGriglia({ K, api, pref, ricorda, crea, segno, eur, PERIODI,
 
   /* ---------- Prezzi ---------- */
   const variazione = p => p?.prezzo && p.chiusura ? (p.prezzo / p.chiusura - 1) * 100 : null;
-  /* Fuori dalla seduta le candele sono ferme: il prezzo attuale si muove su una linea gialla, come nel grafico grande. */
-  function adesso(c, p, v) {
-    const o = c.grafico.getOverlays({ groupId: "adesso" })[0];
-    if (!c.dati?.length || c.esempio || !p?.prezzo || inSeduta(p.ora || Date.now())) { if (o) c.grafico.removeOverlay({ groupId: "adesso" }); return; }
-    const nuovo = { points: [{ timestamp: c.dati.at(-1).timestamp, value: p.prezzo }], extendData: { testo: `Adesso ${eur.format(p.prezzo)}${v === null ? "" : ` · ${segno(v)}%`}`, colore: "#ffd43b", segnala: true } };
-    if (o) c.grafico.overrideOverlay({ id: o.id, ...nuovo }); else c.grafico.createOverlay({ name: "posizione", groupId: "adesso", paneId: "candle_pane", lock: true, ...nuovo });
-  }
   function mostraPrezzi() {
     for (const r of $("lista").querySelectorAll(".titolo")) { const v = variazione(prezzi[r.dataset.simbolo]), s = r.querySelector(".var"); s.textContent = v === null ? "" : segno(v) + "%"; s.className = "var " + (v < 0 ? "giu" : "su"); }
     for (const [s, c] of carte) {
       const p = prezzi[s], v = variazione(p); if (p?.prezzo) c.prezzo.textContent = eur.format(p.prezzo); c.var.textContent = v === null ? "" : segno(v) + "%"; c.var.className = v < 0 ? "giu" : "su";
-      adesso(c, p, v); const u = c.dati?.at(-1); if (!u || !c.live || c.esempio || !p?.ora || p.ritardato || !inSeduta(p.ora)) continue;
+      if (c.dati?.length) prezzoVivo(c.grafico, c.dati.at(-1).timestamp, !c.esempio && p?.prezzo && !inSeduta(p.ora || Date.now()) ? p.prezzo : null, v); const u = c.dati?.at(-1); if (!u || !c.live || c.esempio || !p?.ora || p.ritardato || !inSeduta(p.ora)) continue;
       const t = inizioCandela(p.ora, c.tf);
       if (t === u.timestamp) { u.close = p.prezzo; u.high = Math.max(u.high, p.prezzo); u.low = Math.min(u.low, p.prezzo); c.live({ ...u }); }
       else if (t > u.timestamp) { const n = { timestamp: t, open: p.prezzo, high: p.prezzo, low: p.prezzo, close: p.prezzo, volume: 0 }; c.dati.push(n); c.live({ ...n }); }

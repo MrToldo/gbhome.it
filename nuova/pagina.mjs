@@ -321,6 +321,20 @@ K.registerIndicator({ name: "PE", shortName: "P/E", precision: 1, calcParams: []
   styles: { lines: [{ style: "solid", smooth: false, size: 1.5, dashedValue: [2, 2], color: VIOLA }, { style: "dashed", smooth: false, size: 1, dashedValue: [4, 4], color: "#9aa5bb" }] },
   calc: elenco => elenco.map(d => { const u = noti(d.timestamp + DURATA[pref.tf])?.eps12; return u > 0 ? { pe: d.close / u, mediana: bilanci.pe?.mediana } : {}; }) });
 
+/* ---------- Prezzo attuale a mercato chiuso ---------- */
+/* Le candele sono ferme all'ultima chiusura: linea ed etichetta sull'asse seguono il prezzo vero al posto di quella chiusura. */
+K.registerOverlay({ name: "prezzoVivo", totalStep: 2, needDefaultPointFigure: false, needDefaultXAxisFigure: false, needDefaultYAxisFigure: false,
+  createPointFigures: ({ overlay, coordinates: [c], bounding }) => c && c.y >= 0 && c.y <= bounding.height ? { type: "line", attrs: { coordinates: [{ x: 0, y: c.y }, { x: bounding.width, y: c.y }] }, styles: { style: "dashed", dashedValue: [4, 4], size: 1, color: overlay.extendData.colore }, ignoreEvent: true } : [],
+  createYAxisFigures: ({ overlay, coordinates: [c], bounding }) => c ? { type: "text", attrs: { x: 0, y: Math.max(10, Math.min(bounding.height - 10, c.y)), text: overlay.points[0].value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }), align: "left", baseline: "middle" }, styles: { color: "#fff", backgroundColor: overlay.extendData.colore, size: 12, weight: "bold", paddingLeft: 4, paddingRight: 4, paddingTop: 4, paddingBottom: 4 }, ignoreEvent: true } : [] });
+const conVivo = new WeakSet();
+function prezzoVivo(grafico, timestamp, prezzo, v) {
+  const o = grafico.getOverlays({ groupId: "adesso" })[0], serve = prezzo !== null;
+  if (serve !== conVivo.has(grafico)) { grafico.setStyles({ candle: { priceMark: { last: { show: !serve } } } }); if (serve) conVivo.add(grafico); else conVivo.delete(grafico); }
+  if (!serve) { if (o) grafico.removeOverlay({ groupId: "adesso" }); return; }
+  const nuovo = { points: [{ timestamp, value: prezzo }], extendData: { colore: v < 0 ? "#ff5c72" : "#00a870" } };
+  if (o) grafico.overrideOverlay({ id: o.id, ...nuovo }); else grafico.createOverlay({ name: "prezzoVivo", groupId: "adesso", paneId: "candle_pane", lock: true, ...nuovo });
+}
+
 /* ---------- Heikin Ashi e candele senza gap ---------- */
 /* Disegnate sopra le candele vere, rese invisibili: prezzo, EMA, disegni e volume profile restano sui prezzi reali. */
 K.registerIndicator({ name: "HA", shortName: "HA", series: "price", precision: 2, calcParams: [0], figures: [{ key: "alto" }, { key: "basso" }],
@@ -900,10 +914,7 @@ function adesso(p) {
   const v = chiusura ? (p.prezzo / chiusura.valore - 1) * 100 : null, s = $("variazione");
   s.textContent = v === null ? "" : segno(v) + "%"; s.className = v < 0 ? "giu" : "su";
   s.title = chiusura ? "Dalla chiusura del " + new Date(chiusura.giorno).toLocaleDateString("it-IT") : "";
-  const serve = !esempio && pref.ore === "seduta" && !inSeduta(p.ora || Date.now()), o = g.getOverlays({ groupId: "adesso" })[0];
-  if (!serve) { if (o) g.removeOverlay({ groupId: "adesso" }); return; }
-  const dati_ = { points: [{ timestamp: dati.at(-1).timestamp, value: p.prezzo }], extendData: { testo: `Adesso ${eur.format(p.prezzo)}${v === null ? "" : ` · ${segno(v)}%`}`, colore: "#ffd43b" } };
-  if (o) g.overrideOverlay({ id: o.id, ...dati_ }); else g.createOverlay({ name: "posizione", groupId: "adesso", paneId: "candle_pane", lock: true, ...dati_ });
+  prezzoVivo(g, dati.at(-1).timestamp, !esempio && pref.ore === "seduta" && !inSeduta(p.ora || Date.now()) ? p.prezzo : null, v);
 }
 let prezzoInVolo = false;
 async function aggiornaPrezzo() {
@@ -1045,8 +1056,8 @@ $("scollega").onclick = () => { if (confirm("Scollegare Telegram? Gli avvisi si 
 $("obiettivo").addEventListener("change", () => caricaAvvisi({ obiettivo: pref.obiettivo }));
 
 /* ---------- Griglia ---------- */
-const griglia = avviaGriglia({ K, api, pref, ricorda, crea, segno, eur, PERIODI, vai, vesti, posizioni: () => posizioni,
-  stiliBase: () => K.utils.clone(g.getStyles()),
+const griglia = avviaGriglia({ K, api, pref, ricorda, crea, segno, eur, PERIODI, vai, vesti, prezzoVivo, posizioni: () => posizioni,
+  stiliBase: () => { const s = K.utils.clone(g.getStyles()); s.candle.priceMark.last.show = true; return s; },
   /* Prima di coprire il grafico grande: ferma prezzi e disegni in corso e salva. */
   lascia: () => { giro++; pronto = false; annulla(); mostra(null); scrivi(); contesto = null; if ($("scheda").open) $("scheda").close(); avvisoEsempio = ""; avvisa(); },
   /* Copia in sola lettura dei tuoi disegni; i volume profile restano nel grafico grande. */
