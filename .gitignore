@@ -1,0 +1,3 @@
+# Chiavi e dati personali: mai su GitHub (il repository e' pubblico)
+*.local.env
+locale/dati/
