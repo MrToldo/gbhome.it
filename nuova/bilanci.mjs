@@ -1,5 +1,5 @@
 /* Bilanci dai dati grezzi della SEC: solo calcoli, nessun accesso alla rete. */
-import { daNY, oraNY, APERTURA, CHIUSURA } from "../nuova/comune.mjs";
+import { daNY, oraNY, APERTURA, CHIUSURA } from "./comune.mjs";
 const GIORNO = 86400000;
 /* Ogni societa' puo' usare nomi diversi per la stessa voce: vale il primo che ha il periodo cercato.
    Tipo: f = flusso di un periodo, s = situazione a una data, a = per azione, n = numero di azioni. */

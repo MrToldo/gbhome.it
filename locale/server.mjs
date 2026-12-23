@@ -6,9 +6,9 @@ import { randomInt, randomUUID } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { aggrega, calcolaProfilo, daNY, giornata, inizioCandela, inSeduta, oraNY, APERTURA, CHIUSURA, SERA } from "../nuova/comune.mjs";
-import { riduci, trimestri, storiaPE, prospetti, VERSIONE } from "./bilanci.mjs";
+import { riduci, trimestri, storiaPE, prospetti, VERSIONE } from "../nuova/bilanci.mjs";
 import { METODO0, testoDocumento, capitolo, tabella, tecnica, portafoglio, chiediAClaude, ISTRUZIONI_AVVISO } from "./analisi.mjs";
-import { CONFIG0, livelliDi, valuta } from "./avvisi.mjs";
+import { CONFIG0, livelliDi, valuta } from "../nuova/avvisi.mjs";
 
 const RADICE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DATI = process.env.GB_DATI || path.join(RADICE, "locale", "dati");

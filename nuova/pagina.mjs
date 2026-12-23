@@ -20,6 +20,9 @@ const velo = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${
 const VP0 = { righe: 200, area: 70, asta: false, larghezza: 70, linee: LINEE };
 const LARGA_VISIBILE = 26; /* % dello schermo; per gli altri e' la % dell'intervallo */
 
+/* Sul sito i dati arrivano dal cloud, sul PC dal server locale. Le analisi si chiedono a Claude sul PC. */
+const motore = window.__accesso ? (await window.__accesso, (await import("./motore.mjs")).motore) : null;
+if (motore) for (const x of document.querySelectorAll("[data-locale]")) x.hidden = true;
 const pref = { simbolo: "AAPL", tf: "D", ore: "seduta", tipo: "candle_solid", vista: "grafico", indicatori: ["VOL", "SP500", "BIL", "PE"], visibile: false, obiettivo: 30, vp: { ...VP0, larghezza: LARGA_VISIBILE } };
 /* Le impostazioni stanno sul server, uguali su ogni dispositivo; la copia nel browser serve se il server non risponde. */
 let mandate = null, daMandare = false; /* mandate: voce -> valore gia' sul server */
@@ -55,6 +58,7 @@ function ricorda() {
 let dati = [], esempio = false, live = null, giro = 0, ripristino = false, scelto = null, inCorso = null, posizioni = [], chiusura = null, pronto = false, modelli = {};
 
 async function api(nome, parametri = {}, opzioni) {
+  if (motore) return motore(nome, parametri, opzioni);
   const q = new URLSearchParams(parametri);
   let r, j;
   try { r = await fetch(`api/${nome}?${q}`, opzioni); j = await r.json(); }

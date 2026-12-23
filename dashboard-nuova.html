@@ -78,6 +78,18 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:10px 0 0;font
 @media(max-width:900px){body{height:auto;overflow:auto}main{flex-direction:column}#strumenti{width:auto;flex-direction:row;overflow-x:auto}#strumenti hr,#strumenti button::after{display:none}#area{flex:none;height:65vh}.griglia #area{height:auto}.griglia #griglia{position:static}.griglia #grafico,.griglia #messaggio{display:none}#carte{grid-template-columns:1fr;grid-template-rows:none;grid-auto-rows:260px}aside{width:auto}.quota{margin-left:0}}
 @media(max-height:480px){#strumenti{overflow-y:auto}#strumenti button::after{display:none}}
 </style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+  /* Sul sito si entra solo dal login con 2FA; sul PC (porta 8787) risponde il server locale e il login non serve. */
+  window.__accesso = location.port === "8787" ? null : (async () => {
+    const fuori = dove => { location.replace(dove); return new Promise(() => {}); };
+    const sb = window.__sb = supabase.createClient("https://wgyjsnvygmxfheiubfjo.supabase.co", "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndneWpzbnZ5Z214ZmhlaXViZmpvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE4Njg1NzQsImV4cCI6MjA5NzQ0NDU3NH0.bgb3wAgYQt6omORw47MNgW6VYVITRdj5v6R68FeXsSY");
+    const { data: { session } } = await sb.auth.getSession(); if (!session) return fuori("login.html");
+    const { data: livello } = await sb.auth.mfa.getAuthenticatorAssuranceLevel(); if (livello?.currentLevel !== "aal2") return fuori("login.html");
+    const pagine = session.user.app_metadata?.pages; if (Array.isArray(pagine) && !pagine.includes("dashboard-nuova")) return fuori(pagine.length ? pagine[0] + ".html" : "login.html");
+    return true;
+  })();
+</script>
 <script src="nuova/vendor/klinecharts-10.1.1.min.js"></script>
 </head>
 <body>
@@ -91,7 +103,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:10px 0 0;font
   <div class="gruppo" id="indicatori"><button data-v="VOL">Volumi</button><button data-v="SP500" title="Quanto il titolo ha fatto meglio (verde) o peggio (rosso) dell'S&amp;P 500 (SPY), in punti percentuali">Contro S&amp;P 500</button><select id="finestra" aria-label="Periodo del confronto con l'S&amp;P 500" title="Periodo del confronto"><option value="7">1 settimana</option><option value="30">1 mese</option><option value="91">3 mesi</option><option value="365">1 anno</option></select><button data-v="BIL" title="Una B alla data di ogni bilancio: passaci sopra per i numeri">Bilanci</button><button data-v="PE" title="Prezzo diviso utili degli ultimi 12 mesi">P/E</button>
     <div id="menuEma"><button id="apriEma" aria-expanded="false" aria-controls="pannelloEma">EMA</button>
       <div id="pannelloEma" hidden><div id="listaEma"></div><button id="aggiungiEma">+ Aggiungi EMA</button><p class="piccolo" id="notaEma" hidden></p></div></div></div>
-  <div class="gruppo" id="approfondisci"><button id="apriScheda">Bilancio completo</button><button id="apriNotizie">Notizie</button><button id="apriAnalisi">Analisi</button></div>
+  <div class="gruppo" id="approfondisci"><button id="apriScheda">Bilancio completo</button><button id="apriNotizie">Notizie</button><button id="apriAnalisi" data-locale>Analisi</button></div>
   <div class="quota"><span id="prezzo">–</span><span id="variazione"></span><span class="piccolo" id="fonte"></span></div>
 </header>
 <div id="avviso" role="status" hidden></div>
@@ -164,16 +176,16 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:10px 0 0;font
         <label class="spunta"><input type="checkbox" data-r="movimento">Movimento forte in giornata</label>
         <label class="riga">Movimento forte da %<input id="soglia" type="number" min="1" max="50"></label>
         <label class="spunta"><input type="checkbox" id="fuoriSeduta">Prezzi anche fuori dalla seduta</label>
-        <label class="spunta"><input type="checkbox" id="conClaude">Aggiungi il commento di Claude</label>
-        <label class="riga">Commenti al giorno, al massimo<input id="tetto" type="number" min="0" max="20"></label>
-        <div class="gruppo" style="margin-top:10px"><button id="provaAvviso">Messaggio di prova</button><button id="scollega">Scollega</button></div></details>
+        <label class="spunta" data-locale><input type="checkbox" id="conClaude">Aggiungi il commento di Claude</label>
+        <label class="riga" data-locale>Commenti al giorno, al massimo<input id="tetto" type="number" min="0" max="20"></label>
+        <div class="gruppo" style="margin-top:10px"><button id="provaAvviso">Messaggio di prova</button><button id="scollega" data-locale>Scollega</button></div></details>
       <div id="storiaAvvisi"></div></section>
     <section id="valutazione" hidden><h2>Valutazione</h2><div id="datiValutazione"></div></section>
     <section id="sezioneDisegni"><h2>Disegni</h2><div id="salvato" class="piccolo" role="status"></div><div class="piccolo">Clicca un disegno per modificarlo. Canc lo elimina, Esc annulla quello in corso.</div></section>
   </aside>
 </main>
 <dialog id="scheda" aria-labelledby="titoloScheda"><header><h2 id="titoloScheda"></h2>
-  <div class="gruppo" id="schede"><button data-v="conto">Conto economico</button><button data-v="patrimoniale">Stato patrimoniale</button><button data-v="flussi">Flussi di cassa</button><button data-v="indici">Indici</button><button data-v="documenti">Relazioni e documenti</button><button data-v="notizie">Notizie</button><button data-v="analisi">Analisi di Claude</button></div>
+  <div class="gruppo" id="schede"><button data-v="conto">Conto economico</button><button data-v="patrimoniale">Stato patrimoniale</button><button data-v="flussi">Flussi di cassa</button><button data-v="indici">Indici</button><button data-v="documenti">Relazioni e documenti</button><button data-v="notizie">Notizie</button><button data-v="analisi" data-locale>Analisi di Claude</button></div>
   <div class="gruppo" id="passo"><button data-v="trimestri">Trimestri</button><button data-v="anni">Anni</button></div><button id="chiudiScheda" aria-label="Chiudi">×</button></header><div id="corpoScheda"></div></dialog>
 <script type="module" src="nuova/pagina.mjs"></script>
 </body>
