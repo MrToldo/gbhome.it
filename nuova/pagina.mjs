@@ -321,10 +321,13 @@ K.registerIndicator({ name: "PE", shortName: "P/E", precision: 1, calcParams: []
   styles: { lines: [{ style: "solid", smooth: false, size: 1.5, dashedValue: [2, 2], color: VIOLA }, { style: "dashed", smooth: false, size: 1, dashedValue: [4, 4], color: "#9aa5bb" }] },
   calc: elenco => elenco.map(d => { const u = noti(d.timestamp + DURATA[pref.tf])?.eps12; return u > 0 ? { pe: d.close / u, mediana: bilanci.pe?.mediana } : {}; }) });
 
-/* ---------- Heikin Ashi ---------- */
+/* ---------- Heikin Ashi e candele senza gap ---------- */
 /* Disegnate sopra le candele vere, rese invisibili: prezzo, EMA, disegni e volume profile restano sui prezzi reali. */
-K.registerIndicator({ name: "HA", shortName: "HA", series: "price", precision: 2, calcParams: [], figures: [{ key: "alto" }, { key: "basso" }],
-  calc: elenco => { let p = null; return elenco.map(d => { const chiude = (d.open + d.high + d.low + d.close) / 4, apre = p ? (p.apre + p.chiude) / 2 : (d.open + d.close) / 2; return p = { apre, chiude, alto: Math.max(d.high, apre, chiude), basso: Math.min(d.low, apre, chiude) }; }); },
+K.registerIndicator({ name: "HA", shortName: "HA", series: "price", precision: 2, calcParams: [0], figures: [{ key: "alto" }, { key: "basso" }],
+  calc: (elenco, { calcParams: [unite] }) => { let p = null; return elenco.map(d => {
+    /* Senza gap: si parte dalla chiusura precedente. Massimo, minimo e chiusura restano veri. */
+    if (unite) { const apre = p ? p.chiude : d.open; return p = { apre, chiude: d.close, alto: Math.max(d.high, apre), basso: Math.min(d.low, apre) }; }
+    const chiude = (d.open + d.high + d.low + d.close) / 4, apre = p ? (p.apre + p.chiude) / 2 : (d.open + d.close) / 2; return p = { apre, chiude, alto: Math.max(d.high, apre, chiude), basso: Math.min(d.low, apre, chiude) }; }); },
   createTooltipDataSource: () => ({ name: "", calcParamsText: "", features: [], legends: [] }),
   draw: ({ ctx, chart, indicator, xAxis, yAxis }) => {
     const { from, to } = chart.getVisibleRange(), largo = Math.max(1, Math.floor(chart.getBarSpace().gapBar)), y = v => Math.round(yAxis.convertToPixel(v));
@@ -337,8 +340,8 @@ K.registerIndicator({ name: "HA", shortName: "HA", series: "price", precision: 2
   } });
 const BARRE = { upColor: "#00d68f", downColor: "#ff5c72", noChangeColor: "#9aa5bb", upBorderColor: "#00d68f", downBorderColor: "#ff5c72", noChangeBorderColor: "#9aa5bb", upWickColor: "#00d68f", downWickColor: "#ff5c72", noChangeWickColor: "#9aa5bb" };
 function vesti(grafico, tipo) {
-  const ha = tipo === "heikin"; grafico.setStyles({ candle: { type: ha ? "candle_solid" : tipo, bar: ha ? Object.fromEntries(Object.keys(BARRE).map(k => [k, "transparent"])) : BARRE } });
-  grafico.removeIndicator({ name: "HA" }); if (ha) grafico.createIndicator({ name: "HA", paneId: "candle_pane", zLevel: -1 }, true);
+  const ha = tipo === "heikin" || tipo === "unite"; grafico.setStyles({ candle: { type: ha ? "candle_solid" : tipo, bar: ha ? Object.fromEntries(Object.keys(BARRE).map(k => [k, "transparent"])) : BARRE } });
+  grafico.removeIndicator({ name: "HA" }); if (ha) grafico.createIndicator({ name: "HA", paneId: "candle_pane", zLevel: -1, calcParams: [tipo === "unite" ? 1 : 0] }, true);
 }
 
 /* ---------- Grafico ---------- */
@@ -1022,6 +1025,7 @@ function mostraAvvisi() {
   for (const x of $("avvisi").querySelectorAll("[data-r]")) x.checked = c.regole[x.dataset.r];
   $("fuoriSeduta").checked = c.fuoriSeduta; $("conClaude").checked = c.claude; metti("soglia", c.soglia); metti("tetto", c.tetto);
   $("mieiAvvisi").replaceChildren(...a.miei.map(m => crea("button", { title: "Apri " + m.simbolo, onclick: () => vai(m.simbolo) }, crea("span", { textContent: `🔔 ${m.simbolo} ${eur.format(m.prezzo)}` }), crea("span", { textContent: m.nome }))));
+  $("ultimiAvvisi").hidden = !a.storia.length;
   $("storiaAvvisi").replaceChildren(...a.storia.slice(0, 4).map(m => crea("p", { className: "piccolo", textContent: `${new Date(m.ora).toLocaleString("it-IT", { dateStyle: "short", timeStyle: "short" })}\n${m.testo}` })));
 }
 $("impostaAvvisi").addEventListener("change", e => {
@@ -1052,6 +1056,14 @@ const griglia = avviaGriglia({ K, api, pref, ricorda, crea, segno, eur, PERIODI,
     return { name: d.name, points: d.points, styles: stili(a), extendData: { aspetto: a }, groupId: "disegni", paneId: "candle_pane", lock: true, ...(d.name === "rettangolo" ? { zLevel: -1 } : {}) };
   } });
 addEventListener("keydown", e => { if (e.key.toLowerCase() === "g" && !e.ctrlKey && !e.metaKey && !e.altKey && !$("scheda").open && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "")) $("apriGriglia").click(); });
+
+/* ---------- Riquadri a tendina: un clic sul titolo li chiude o li riapre ---------- */
+if (!Array.isArray(pref.tendine)) pref.tendine = [];
+for (const h of document.querySelectorAll("aside>section[id]:not(#scelto)>h2")) {
+  const s = h.parentElement, b = crea("button", { type: "button", className: "tendina" }, ...h.childNodes), mostraTendina = () => { const chiusa = pref.tendine.includes(s.id); s.classList.toggle("ripiegata", chiusa); b.setAttribute("aria-expanded", !chiusa); };
+  b.onclick = () => { pref.tendine = pref.tendine.includes(s.id) ? pref.tendine.filter(x => x !== s.id) : [...pref.tendine, s.id]; mostraTendina(); ricorda(); };
+  h.replaceChildren(b); mostraTendina();
+}
 
 /* ---------- Comandi ---------- */
 $("cerca").onsubmit = e => { e.preventDefault(); const s = $("simbolo").value.trim().toUpperCase().replace(/^[A-Z]+\s*:\s*/, ""); if (s) { pref.simbolo = s; $("simbolo").blur(); apri(); } };

@@ -710,11 +710,12 @@ async function controlla() {
     ultimoControllo = Date.now(); erroreControllo = null;
   } catch (e) { erroreControllo = e.message; console.error("Avvisi:", e.message); } finally { controllo = false; }
 }
-setInterval(controlla, MIN).unref(); setTimeout(controlla, 5000).unref();
+/* Gli avvisi partono dal sito (supabase/functions/dash-avvisi): accesi anche qui arriverebbero doppi. */
+if (process.env.GB_AVVISI === "1") { setInterval(controlla, MIN).unref(); setTimeout(controlla, 5000).unref(); } else erroreControllo = "Gli avvisi ora partono da gbhome.it: quelli messi qui sul PC non scattano.";
 
 /* ---------- Disegni e template ---------- */
 const FILE_DISEGNI = path.join(DATI, "disegni.json"), FILE_MODELLI = path.join(DATI, "modelli.json"), FILE_LISTA = path.join(DATI, "lista.json"), FILE_PREFERENZE = path.join(DATI, "preferenze.json"), SIMBOLO = /^[A-Z][A-Z0-9.-]{0,9}$/;
-const PREFERENZE = ["simbolo", "tf", "ore", "tipo", "indicatori", "visibile", "obiettivo", "vp", "ema", "finestra", "conBilanci", "vista"];
+const PREFERENZE = ["simbolo", "tf", "ore", "tipo", "indicatori", "visibile", "obiettivo", "vp", "ema", "finestra", "conBilanci", "vista", "tendine"];
 let coda = Promise.resolve();
 async function leggiArchivio(file) {
   try { return JSON.parse(await readFile(file, "utf8")); }
