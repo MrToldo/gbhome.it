@@ -1,5 +1,5 @@
 /* Lista dei titoli e griglia con piu' grafici insieme (9 per pagina). Il grafico grande resta in pagina.mjs. */
-import { inizioCandela, inSeduta, fase, oraNY, daNY, APERTURA } from "./comune.mjs";
+import { inizioCandela, inSeduta, fase, giornata, oraNY, daNY, APERTURA, SERA } from "./comune.mjs";
 const $ = id => document.getElementById(id), PER_PAGINA = 9;
 const TINTE = { none: ["Nessuno", null], green: ["Verde", "#00d68f"], red: ["Rosso", "#ff3b5c"], orange: ["Arancione", "#ff9f43"], yellow: ["Giallo", "#ffd43b"], purple: ["Viola", "#a855f7"] };
 const BORSE_USA = ["NASDAQ", "NYSE", "AMEX", "ARCA", "NYSEARCA", "BATS", "CBOE", "TXSE"], SIMBOLO = /^[A-Z][A-Z0-9.-]{0,9}$/;
@@ -76,8 +76,8 @@ export function avviaGriglia({ K, api, pref, ricorda, crea, segno, eur, PERIODI,
     for (const r of $("lista").querySelectorAll(".titolo")) { const v = variazione(prezzi[r.dataset.simbolo]), s = r.querySelector(".var"); s.textContent = v === null ? "" : segno(v) + "%"; s.className = "var " + (v < 0 ? "giu" : "su"); }
     for (const [s, c] of carte) {
       const p = prezzi[s], v = variazione(p); if (p?.prezzo) c.prezzo.textContent = eur.format(p.prezzo); c.var.textContent = v === null ? "" : segno(v) + "%"; c.var.className = v < 0 ? "giu" : "su";
-      if (c.dati?.length) prezzoVivo(c.grafico, c.dati.at(-1).timestamp, !c.esempio && p?.prezzo && !inSeduta(p.ora || Date.now()) ? p.prezzo : null, v); const u = c.dati?.at(-1); if (!u || !c.live || c.esempio || !p?.ora || p.ritardato || !inSeduta(p.ora)) continue;
-      const t = inizioCandela(p.ora, c.tf);
+      if (c.dati?.length) prezzoVivo(c.grafico, c.dati.at(-1).timestamp, !c.esempio && p?.prezzo && !inSeduta(p.ora || Date.now(), c.estesa) ? p.prezzo : null, v); const u = c.dati?.at(-1); if (!u || !c.live || c.esempio || !p?.ora || p.ritardato || !inSeduta(p.ora, c.estesa)) continue;
+      const t = inizioCandela(p.ora, c.tf, c.estesa);
       if (t === u.timestamp) { u.close = p.prezzo; u.high = Math.max(u.high, p.prezzo); u.low = Math.min(u.low, p.prezzo); c.live({ ...u }); }
       else if (t > u.timestamp) { const n = { timestamp: t, open: p.prezzo, high: p.prezzo, low: p.prezzo, close: p.prezzo, volume: 0 }; c.dati.push(n); c.live({ ...n }); }
     }
@@ -86,9 +86,13 @@ export function avviaGriglia({ K, api, pref, ricorda, crea, segno, eur, PERIODI,
   const orario = t => new Date(t).toLocaleTimeString("it-IT", { timeStyle: "short", timeZone: "Europe/Rome" });
   function mercato() {
     const ore = Object.values(prezzi).map(p => p?.ora).filter(Boolean), ora = Date.now(); if (!ore.length) return;
-    const f = ora - Math.max(...ore) < 600000 ? fase(ora) : "mercato fermo", m = $("mercato"); m.hidden = false;
-    m.dataset.stato = f === "seduta" ? "aperto" : ["pausa", "mercato fermo"].includes(f) ? "fermo" : "fuori";
-    m.lastElementChild.textContent = { seduta: "Mercato aperto", "pre-apertura": "Pre-apertura · apre alle " + orario(daNY(oraNY(ora).giorno, APERTURA)), "dopo chiusura": "Dopo chiusura", notte: "Scambi notturni", pausa: "Mercato chiuso", "mercato fermo": "Mercato chiuso" }[f];
+    const f = fase(ora), m = $("mercato"), chiuso = ["pausa", "mercato fermo"].includes(f), fermo = !chiuso && ora - Math.max(...ore) > 600000; m.hidden = false;
+    m.dataset.stato = chiuso || fermo ? "fermo" : f === "seduta" ? "aperto" : "fuori";
+    /* La giornata riparte alle 21:00 di New York della sera prima, dalla domenica al giovedi'. */
+    let g = f === "pausa" ? oraNY(ora).giorno + 1 : giornata(ora); while ([0, 6].includes((g + 4) % 7)) g++;
+    const riapre = daNY(g - 1, SERA), giorno = riapre - ora > 86400000 ? new Date(riapre).toLocaleDateString("it-IT", { weekday: "long", timeZone: "Europe/Rome" }) + " " : "";
+    m.lastElementChild.textContent = chiuso ? `Mercato chiuso · riapre ${giorno}alle ${orario(riapre)}` : fermo ? "Mercato fermo: nessun prezzo nuovo"
+      : "Mercato aperto · " + { seduta: "seduta", notte: "notte", "dopo chiusura": "dopo la seduta", "pre-apertura": "seduta alle " + orario(daNY(oraNY(ora).giorno, APERTURA)) }[f];
   }
   async function aggiornaPrezzi() {
     clearTimeout(timer);
@@ -111,11 +115,11 @@ export function avviaGriglia({ K, api, pref, ricorda, crea, segno, eur, PERIODI,
     c.osserva.observe(tela); carte.set(t.simbolo, c); return c;
   }
   async function riempi(s, c) {
-    const mio = ++c.giro, tf = pref.tf;
+    const mio = ++c.giro, tf = pref.tf, estesa = pref.ore === "estesa";
     try {
-      const r = await api("mini", { simbolo: s, tf }), disegni = await api("disegni", { simbolo: s, esempio: r.esempio ? "1" : "0" });
+      const r = await api("mini", { simbolo: s, tf, ore: pref.ore }), disegni = await api("disegni", { simbolo: s, esempio: r.esempio ? "1" : "0" });
       if (mio !== c.giro || carte.get(s) !== c) return;
-      const cambia = c.tf !== tf; c.dati = r.candele; c.esempio = r.esempio; c.tf = tf; c.grafico.removeOverlay();
+      const cambia = c.tf !== tf; c.dati = r.candele; c.esempio = r.esempio; c.tf = tf; c.estesa = estesa; c.grafico.removeOverlay();
       if (cambia) { c.grafico.setSymbol({ ticker: s, pricePrecision: 2, volumePrecision: 0 }); c.grafico.setPeriod(PERIODI[tf]); c.grafico.setBarSpace(Math.max(2, Math.min(9, c.tela.clientWidth / 95))); c.grafico.setOffsetRightDistance(20); } else c.grafico.resetData();
       for (const d of disegni) { const o = disegno(d); if (o) c.grafico.createOverlay(o); }
       c.stato.hidden = true; if (!prezzi[s]?.prezzo) c.prezzo.textContent = eur.format(c.dati.at(-1).close); segnaPosizione(s, c); mostraPrezzi();
@@ -140,11 +144,14 @@ export function avviaGriglia({ K, api, pref, ricorda, crea, segno, eur, PERIODI,
   }
   $("paginaPrima").onclick = () => { pagina--; disegnaGriglia(); }; $("paginaDopo").onclick = () => { pagina++; disegnaGriglia(); };
 
-  function segnaVista() { document.body.classList.toggle("griglia", aperta()); $("griglia").hidden = !aperta(); $("apriGriglia").classList.toggle("on", aperta()); for (const b of $("tf").children) b.classList.toggle("on", b.dataset.v === pref.tf); for (const b of $("tipo").children) b.classList.toggle("on", b.dataset.v === pref.tipo); }
+  function segnaVista() { document.body.classList.toggle("griglia", aperta()); $("griglia").hidden = !aperta(); $("apriGriglia").classList.toggle("on", aperta()); for (const b of $("tf").children) b.classList.toggle("on", b.dataset.v === pref.tf); for (const b of $("ore").children) b.classList.toggle("on", b.dataset.v === pref.ore); for (const b of $("tipo").children) b.classList.toggle("on", b.dataset.v === pref.tipo); }
   function apri() { lascia(); pref.vista = "griglia"; ricorda(); segnaVista(); disegnaLista(); disegnaGriglia(true); aggiornaPrezzi(); }
   function chiudi() { pref.vista = "grafico"; segnaVista(); for (const s of [...carte.keys()]) chiudiCarta(s); disegnaLista(); }
   $("apriGriglia").onclick = () => aperta() ? vai(pref.simbolo) : apri();
-  setInterval(() => { if (aperta() && !document.hidden) for (const [s, c] of carte) riempi(s, c); }, 300000);
+  const rinfresca = () => { if (aperta() && !document.hidden) for (const [s, c] of carte) riempi(s, c); };
+  setInterval(rinfresca, 300000);
+  /* Con la pagina nascosta i prezzi non arrivano: al ritorno si riempiono le candele mancanti. */
+  let nascosta = 0; document.addEventListener("visibilitychange", () => { if (document.hidden) nascosta = Date.now(); else if (Date.now() - nascosta > 60000) rinfresca(); });
 
   /* Prima volta: la lista parte dai titoli in portafoglio. */
   async function carica() {

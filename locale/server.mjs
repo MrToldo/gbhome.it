@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { randomInt, randomUUID } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { aggrega, calcolaProfilo, daNY, giornata, inizioCandela, inSeduta, oraNY, APERTURA, CHIUSURA, SERA } from "../nuova/comune.mjs";
+import { aggrega, calcolaProfilo, daNY, giornata, inizioCandela, inSeduta, oraNY, APERTURA, CHIUSURA, SERA, TF } from "../nuova/comune.mjs";
 import { riduci, trimestri, storiaPE, prospetti, VERSIONE } from "../nuova/bilanci.mjs";
 import { METODO0, testoDocumento, capitolo, tabella, tecnica, portafoglio, chiediAClaude, ISTRUZIONI_AVVISO } from "./analisi.mjs";
 import { CONFIG0, livelliDi, valuta } from "../nuova/avvisi.mjs";
@@ -140,16 +140,23 @@ async function giornaliere(simbolo) {
   return { passate, tutte: [...passate, ...odierna] };
 }
 
-async function candele(simbolo, tf, estesa, storia = 3 * 365) {
+/* TF dentro la giornata: barre di partenza e giorni di storico, per il grafico grande e per la griglia.
+   Alpaca conta i minuti anche per le barre piu' lunghe: i TF brevi della griglia partono dagli stessi dati, cosi' cambiare TF non costa richieste. */
+const STORIA = { M5: [["5Min", 60], ["5Min", 7]], M15: [["5Min", 90], ["5Min", 14]], M30: [["30Min", 180], ["5Min", 28]], H4: [["30Min", 3 * 365], ["30Min", 120]] };
+/* Prima giornata di 23 ore: da li' D, W e M a 23 ore usano tutti gli scambi, prima le giornaliere ufficiali. */
+const PRIMA23 = Date.UTC(2026, 11, 7) / GIORNO;
+async function candele(simbolo, tf, estesa, breve = false) {
   if (!chiavi().alpaca) return { esempio: true, candele: aggrega(await esempio(simbolo), tf, [], estesa) };
   const ora = Date.now(), giorno = estesa ? giornata(ora) : oraNY(ora).giorno;
   const oggi = estesa ? daNY(giorno - 1, SERA) : daNY(giorno);
-  const mezzore = tf === "H4" ? storicoABlocchi(simbolo, "30Min", daNY(giorno - storia), oggi) : estesa ? storicoABlocchi(simbolo, "30Min", daNY(giorno - 366, SERA), oggi) : null;
+  const [dettaglio, quanti] = STORIA[tf]?.[breve ? 1 : 0] || [], primo = Math.max(giorno - (breve ? 90 : 365), PRIMA23);
+  const mezzore = dettaglio ? storicoABlocchi(simbolo, dettaglio, daNY(giorno - quanti), oggi) : estesa ? storicoABlocchi(simbolo, breve ? "5Min" : "30Min", daNY(primo - 1, SERA), oggi) : null;
   /* Oggi: minuti di tutte le borse fino a 16 minuti fa, poi quelli in tempo reale di IEX (il loro volume e' parziale: non lo sommo). */
-  const [g, m, sip, iex] = await Promise.all([giornaliere(simbolo), mezzore, barreAlpaca(simbolo, "1Min", oggi, ora),
-    barreAlpaca(simbolo, "1Min", Math.max(oggi, ora - 20 * MIN), ora, "iex")]);
-  /* D e W a 23 ore: orario esteso per gli ultimi 12 mesi, prima le giornaliere ufficiali. */
-  const inizioEsteso = estesa && tf !== "H4" ? daNY(giorno - 365) : 0;
+  /* Nella griglia restano in memoria un minuto: cambiare TF non li richiede di nuovo. */
+  const minuti = (feed, da) => { const crea = () => barreAlpaca(simbolo, "1Min", da, ora, feed); return breve ? conCache(`m1|${simbolo}|${feed}|${oggi}`, MIN, crea) : crea(); };
+  const [g, m, sip, iex] = await Promise.all([giornaliere(simbolo), mezzore, minuti("sip", oggi), minuti("iex", Math.max(oggi, ora - 20 * MIN))]);
+  /* D, W e M a 23 ore: orario esteso al massimo per gli ultimi 12 mesi, prima le giornaliere ufficiali. */
+  const inizioEsteso = estesa && !dettaglio ? daNY(primo) : 0;
   const base = inizioEsteso ? aggrega(g.passate.filter(b => b.timestamp < inizioEsteso), tf, [], true) : [];
   aggrega(m ? m.filter(b => inSeduta(b.timestamp, estesa)) : g.passate, tf, base, estesa);
   const ultimo = sip.length ? sip[sip.length - 1].timestamp : 0;
@@ -161,7 +168,7 @@ async function candele(simbolo, tf, estesa, storia = 3 * 365) {
 }
 
 /* Griglia: poche candele per titolo, altrimenti nove grafici H4 insieme supererebbero il limite di Alpaca. */
-const mini = (simbolo, tf) => conCache(`mini|${simbolo}|${tf}|${!!chiavi().alpaca}`, MIN, async () => { const r = await candele(simbolo, tf, false, 120); return { ...r, candele: r.candele.slice(-160) }; });
+const mini = (simbolo, tf, estesa) => conCache(`mini|${simbolo}|${tf}|${estesa}|${!!chiavi().alpaca}`, MIN, async () => { const r = await candele(simbolo, tf, estesa, true); return { ...r, candele: r.candele.slice(-160) }; });
 
 /* Asta di chiusura: milioni di azioni a un solo prezzo. Con righe sottili basterebbe da sola a decidere il POC,
    quindi il volume profile la esclude se non richiesto. Avviene un attimo dopo le 16:00: manca dalle barre della seduta
@@ -715,7 +722,7 @@ if (process.env.GB_AVVISI === "1") { setInterval(controlla, MIN).unref(); setTim
 
 /* ---------- Disegni e template ---------- */
 const FILE_DISEGNI = path.join(DATI, "disegni.json"), FILE_MODELLI = path.join(DATI, "modelli.json"), FILE_LISTA = path.join(DATI, "lista.json"), FILE_PREFERENZE = path.join(DATI, "preferenze.json"), SIMBOLO = /^[A-Z][A-Z0-9.-]{0,9}$/;
-const PREFERENZE = ["simbolo", "tf", "ore", "tipo", "indicatori", "visibile", "obiettivo", "vp", "ema", "finestra", "conBilanci", "vista", "tendine"];
+const PREFERENZE = ["simbolo", "tf", "ore", "tipo", "indicatori", "visibile", "obiettivo", "vp", "ema", "finestra", "conBilanci", "vista", "tendine", "con23"];
 let coda = Promise.resolve();
 async function leggiArchivio(file) {
   try { return JSON.parse(await readFile(file, "utf8")); }
@@ -778,10 +785,10 @@ async function api(req, u) {
   if (!SIMBOLO.test(simbolo)) throw new Errore(400, "Simbolo non valido");
   const estesa = q.get("ore") === "estesa";
   if (nome === "candele") {
-    if (!["H4", "D", "W"].includes(q.get("tf"))) throw new Errore(400, "Timeframe non valido");
+    if (!TF.includes(q.get("tf"))) throw new Errore(400, "Timeframe non valido");
     return candele(simbolo, q.get("tf"), estesa);
   }
-  if (nome === "mini") { if (!["H4", "D", "W"].includes(q.get("tf"))) throw new Errore(400, "Timeframe non valido"); return mini(simbolo, q.get("tf")); }
+  if (nome === "mini") { if (!TF.includes(q.get("tf"))) throw new Errore(400, "Timeframe non valido"); return mini(simbolo, q.get("tf"), estesa); }
   if (nome === "prezzo") return prezzo(simbolo);
   if (nome === "bilanci") return bilanci(simbolo);
   if (nome === "notizie") return notizie(simbolo);
@@ -794,7 +801,7 @@ async function api(req, u) {
     const da = Number(q.get("da")), a = q.get("a") ? Number(q.get("a")) : Date.now();
     const righe = Math.round(Number(q.get("righe")) || 200), area = Number(q.get("area")) || 70;
     if (!(da > 0 && a > da) || righe < 10 || righe > 500 || area < 10 || area > 95) throw new Errore(400, "Intervallo non valido");
-    return profilo(simbolo, da, a, righe, area, estesa, ["H4", "W"].includes(q.get("tf")) ? q.get("tf") : "D", q.get("asta") === "1");
+    return profilo(simbolo, da, a, righe, area, estesa, TF.includes(q.get("tf")) ? q.get("tf") : "D", q.get("asta") === "1");
   }
   if (nome === "disegni") {
     /* esempio=1/0 arriva dalla pagina: i disegni fatti sui dati finti non si mescolano con quelli veri */

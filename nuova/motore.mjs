@@ -1,5 +1,5 @@
 /* Motore della dashboard nel browser: gli stessi calcoli del server locale. Chiavi e servizi stanno dietro la funzione dash-dati, i dati personali nel database. */
-import { aggrega, calcolaProfilo, daNY, giornata, inizioCandela, inSeduta, oraNY, CHIUSURA, SERA } from "./comune.mjs";
+import { aggrega, calcolaProfilo, daNY, giornata, inizioCandela, inSeduta, oraNY, CHIUSURA, SERA, TF } from "./comune.mjs";
 import { riduci, trimestri, storiaPE, prospetti, VERSIONE } from "./bilanci.mjs";
 import { CONFIG0, livelliDi } from "./avvisi.mjs";
 
@@ -97,15 +97,22 @@ async function giornaliere(simbolo) {
     o.minuti >= CHIUSURA + 17 ? conCache(`g1|${simbolo}|${oggi}`, 3 * MIN, () => barreAlpaca(simbolo, "1Day", oggi, ora)) : []]);
   return { passate, tutte: [...passate, ...odierna] };
 }
-async function candele(simbolo, tf, estesa, storia = 3 * 365) {
+/* TF dentro la giornata: barre di partenza e giorni di storico, per il grafico grande e per la griglia.
+   Alpaca conta i minuti anche per le barre piu' lunghe: i TF brevi della griglia partono dagli stessi dati, cosi' cambiare TF non costa richieste. */
+const STORIA = { M5: [["5Min", 60], ["5Min", 7]], M15: [["5Min", 90], ["5Min", 14]], M30: [["30Min", 180], ["5Min", 28]], H4: [["30Min", 3 * 365], ["30Min", 120]] };
+/* Prima giornata di 23 ore: da li' D, W e M a 23 ore usano tutti gli scambi, prima le giornaliere ufficiali. */
+const PRIMA23 = Date.UTC(2026, 11, 7) / GIORNO;
+async function candele(simbolo, tf, estesa, breve = false) {
   const ora = Date.now(), giorno = estesa ? giornata(ora) : oraNY(ora).giorno;
   const oggi = estesa ? daNY(giorno - 1, SERA) : daNY(giorno);
-  const mezzore = tf === "H4" ? storicoABlocchi(simbolo, "30Min", daNY(giorno - storia), oggi) : estesa ? storicoABlocchi(simbolo, "30Min", daNY(giorno - 366, SERA), oggi) : null;
+  const [dettaglio, quanti] = STORIA[tf]?.[breve ? 1 : 0] || [], primo = Math.max(giorno - (breve ? 90 : 365), PRIMA23);
+  const mezzore = dettaglio ? storicoABlocchi(simbolo, dettaglio, daNY(giorno - quanti), oggi) : estesa ? storicoABlocchi(simbolo, breve ? "5Min" : "30Min", daNY(primo - 1, SERA), oggi) : null;
   /* Oggi: minuti di tutte le borse fino a 16 minuti fa, poi quelli in tempo reale di IEX (il loro volume e' parziale: non lo sommo). */
-  const [g, m, sip, iex] = await Promise.all([giornaliere(simbolo), mezzore, barreAlpaca(simbolo, "1Min", oggi, ora),
-    barreAlpaca(simbolo, "1Min", Math.max(oggi, ora - 20 * MIN), ora, "iex")]);
-  /* D e W a 23 ore: orario esteso per gli ultimi 12 mesi, prima le giornaliere ufficiali. */
-  const inizioEsteso = estesa && tf !== "H4" ? daNY(giorno - 365) : 0;
+  /* Nella griglia restano in memoria un minuto: cambiare TF non li richiede di nuovo. */
+  const minuti = (feed, da) => { const crea = () => barreAlpaca(simbolo, "1Min", da, ora, feed); return breve ? conCache(`m1|${simbolo}|${feed}|${oggi}`, MIN, crea) : crea(); };
+  const [g, m, sip, iex] = await Promise.all([giornaliere(simbolo), mezzore, minuti("sip", oggi), minuti("iex", Math.max(oggi, ora - 20 * MIN))]);
+  /* D, W e M a 23 ore: orario esteso al massimo per gli ultimi 12 mesi, prima le giornaliere ufficiali. */
+  const inizioEsteso = estesa && !dettaglio ? daNY(primo) : 0;
   const base = inizioEsteso ? aggrega(g.passate.filter(b => b.timestamp < inizioEsteso), tf, [], true) : [];
   aggrega(m ? m.filter(b => inSeduta(b.timestamp, estesa)) : g.passate, tf, base, estesa);
   const ultimo = sip.length ? sip[sip.length - 1].timestamp : 0;
@@ -116,7 +123,7 @@ async function candele(simbolo, tf, estesa, storia = 3 * 365) {
   return { esempio: false, candele: base, chiusura: c ? { valore: c.close, giorno: c.timestamp } : null };
 }
 /* Griglia: poche candele per titolo, altrimenti nove grafici H4 insieme supererebbero il limite di Alpaca. */
-const mini = (simbolo, tf) => conCache(`mini|${simbolo}|${tf}`, MIN, async () => { const r = await candele(simbolo, tf, false, 120); return { ...r, candele: r.candele.slice(-160) }; });
+const mini = (simbolo, tf, estesa) => conCache(`mini|${simbolo}|${tf}|${estesa}`, MIN, async () => { const r = await candele(simbolo, tf, estesa, true); return { ...r, candele: r.candele.slice(-160) }; });
 /* Asta di chiusura: milioni di azioni a un solo prezzo. Con righe sottili basterebbe da sola a decidere il POC,
    quindi il volume profile la esclude se non richiesto. Avviene un attimo dopo le 16:00: manca dalle barre della seduta
    (va aggiunta se la si vuole) ed e' in quelle a orario esteso (vedi senzaCodaAsta).
@@ -454,13 +461,14 @@ export async function motore(nome, p = {}, opzioni) {
   if (nome === "prezzi" || nome === "borse") { const s = [...new Set((p.simboli || "").toUpperCase().split(",").filter(x => SIMBOLO.test(x)))].slice(0, nome === "borse" ? 300 : 60); return !s.length ? {} : nome === "borse" ? borse(s) : prezzi(s); }
   const simbolo = (p.simbolo || "").toUpperCase(), estesa = p.ore === "estesa"; if (!SIMBOLO.test(simbolo)) throw new Errore(400, "Simbolo non valido");
   /* Copie: la pagina aggiorna l'ultima candela col prezzo dal vivo e non deve toccare quelle tenute in memoria. */
+  if (["candele", "mini"].includes(nome) && !TF.includes(p.tf)) throw new Errore(400, "Timeframe non valido");
   if (nome === "candele") return structuredClone(await candele(simbolo, p.tf, estesa));
-  if (nome === "mini") return structuredClone(await mini(simbolo, p.tf));
+  if (nome === "mini") return structuredClone(await mini(simbolo, p.tf, estesa));
   if (nome === "prezzo") return prezzo(simbolo);
   if (nome === "bilanci") return bilanci(simbolo);
   if (nome === "notizie") return notizie(simbolo);
   if (nome === "allegati") return allegati(simbolo, p.id);
-  if (nome === "profilo") return profilo(simbolo, +p.da, p.a ? +p.a : Date.now(), Math.round(+p.righe || 200), +p.area || 70, estesa, ["H4", "W"].includes(p.tf) ? p.tf : "D", +p.asta === 1);
+  if (nome === "profilo") return profilo(simbolo, +p.da, p.a ? +p.a : Date.now(), Math.round(+p.righe || 200), +p.area || 70, estesa, TF.includes(p.tf) ? p.tf : "D", +p.asta === 1);
   if (nome === "disegni") return manda ? scrivi("disegni", { [simbolo]: d }) : (await archivio("disegni", simbolo))[simbolo] || [];
   throw new Errore(404, "Non trovato");
 }

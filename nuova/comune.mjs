@@ -38,9 +38,13 @@ export function inSeduta(ts, estesa = false) {
   return o.settimana > 0 && o.settimana < 6 && o.minuti >= APERTURA && o.minuti < CHIUSURA;
 }
 /* Inizio della candela che contiene ts. H4 come su TradingView: 9:30-13:30 e 13:30-16:00 (ora di New York).
-   Con orario esteso le H4 seguono l'orologio (0, 4, 8, 12, 16, 20) e D/W la giornata di 23 ore. */
+   Con orario esteso le H4 seguono l'orologio (0, 4, 8, 12, 16, 20) e D/W/M la giornata di 23 ore. */
+export const TF = ["M5", "M15", "M30", "H4", "D", "W", "M"], INTRAGIORNO = ["M5", "M15", "M30", "H4"], MINUTI = { M5: 5, M15: 15, M30: 30 };
+const primoDelMese = giorno => { const d = new Date(giorno * GIORNO); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) / GIORNO; };
 export function inizioCandela(ts, tf, estesa = false) {
   const o = oraNY(ts);
+  if (MINUTI[tf]) return daNY(o.giorno, Math.floor(o.minuti / MINUTI[tf]) * MINUTI[tf]);
+  if (tf === "M") return daNY(primoDelMese(estesa ? giornata(ts) : o.giorno));
   if (estesa) {
     if (tf === "H4") return daNY(o.giorno, Math.floor(o.minuti / 240) * 240);
     const g = giornata(ts);

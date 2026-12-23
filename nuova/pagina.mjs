@@ -1,9 +1,9 @@
 import { avviaGriglia } from "./griglia.mjs";
-import { fase, inizioCandela, inSeduta } from "./comune.mjs";
+import { fase, inizioCandela, inSeduta, INTRAGIORNO } from "./comune.mjs";
 const K = window.klinecharts, $ = id => document.getElementById(id);
 const eur = new Intl.NumberFormat("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const compatto = new Intl.NumberFormat("it-IT", { notation: "compact", maximumFractionDigits: 1 });
-const PERIODI = { H4: { type: "hour", span: 4 }, D: { type: "day", span: 1 }, W: { type: "week", span: 1 } };
+const PERIODI = { M5: { type: "minute", span: 5 }, M15: { type: "minute", span: 15 }, M30: { type: "minute", span: 30 }, M: { type: "month", span: 1 }, H4: { type: "hour", span: 4 }, D: { type: "day", span: 1 }, W: { type: "week", span: 1 } };
 const NOMI = { segment: "Trendline", rayLine: "Semiretta", horizontalStraightLine: "Linea orizzontale", parallelStraightLine: "Canale", fibonacciLine: "Fibonacci", brush: "Pennello", semiOrizzontale: "Semilinea orizzontale", rettangolo: "Rettangolo", casella: "Casella di testo", avviso: "Avviso Telegram", vpIntervallo: "Volume profile · da… a…", vpVisibile: "Volume profile · area visibile", vpAncorato: "Volume profile · fino a oggi" };
 const COLORI = ["#4c9aff", "#00d68f", "#ff5c72", "#ff9f43", "#ffd43b", "#a855f7", "#f4f6fb"];
 const LINEE = { poc: true, svPoc: true, va: false, svVa: true };
@@ -43,7 +43,9 @@ pref.indicatori = pref.indicatori.filter(x => ["VOL", "SP500", "BIL", "PE"].incl
 /* Le novita' si presentano accese una volta sola, poi vale la tua scelta. */
 if (![7, 30, 91, 365].includes(pref.finestra)) pref.finestra = 30;
 if (!pref.conBilanci) { pref.conBilanci = true; pref.indicatori = [...new Set([...pref.indicatori, "SP500", "BIL", "PE"])]; }
-if (mandate && !daMandare) mandate = foto(); /* dopo le sistemazioni qui sopra, che non sono scelte tue */
+if (mandate && !daMandare) mandate = foto();
+/* Dal 6/12/2026 si scambia 23 ore su 24: si parte da li', poi vale la tua scelta. */
+if (!pref.con23) { pref.con23 = true; pref.ore = "estesa"; }
 /* Ogni apertura parte dalla griglia, a candele giornaliere; ricaricando la pagina si resta dove si era. */
 if (performance.getEntriesByType("navigation")[0]?.type !== "reload") Object.assign(pref, { vista: "griglia", tf: "D", tipo: "candle_solid" });
 let invio = Promise.resolve();
@@ -319,7 +321,7 @@ const noti = ts => bilanci?.eventi.findLast(e => e.valeDa < ts) || null;
 K.registerIndicator({ name: "PE", shortName: "P/E", precision: 1, calcParams: [],
   figures: [{ key: "pe", title: "Titolo: ", type: "line" }, { key: "mediana", title: "Mediana: ", type: "line" }],
   styles: { lines: [{ style: "solid", smooth: false, size: 1.5, dashedValue: [2, 2], color: VIOLA }, { style: "dashed", smooth: false, size: 1, dashedValue: [4, 4], color: "#9aa5bb" }] },
-  calc: elenco => elenco.map(d => { const u = noti(d.timestamp + DURATA[pref.tf])?.eps12; return u > 0 ? { pe: d.close / u, mediana: bilanci.pe?.mediana } : {}; }) });
+  calc: elenco => elenco.map(d => { const u = noti(fineCandela(d.timestamp))?.eps12; return u > 0 ? { pe: d.close / u, mediana: bilanci.pe?.mediana } : {}; }) });
 
 /* ---------- Prezzo attuale a mercato chiuso ---------- */
 /* Le candele sono ferme all'ultima chiusura: linea ed etichetta sull'asse seguono il prezzo vero al posto di quella chiusura. */
@@ -650,15 +652,17 @@ const eventi = {
   onRightClick: e => e.preventDefault?.(),
   onRemoved: ({ overlay }) => { if (inCorso === overlay.id) inCorso = null; if (scelto === overlay.id) mostra(null); setTimeout(salva); }
 };
-const DURATA = { H4: 4 * 3600000, D: 86400000, W: 7 * 86400000 };
+const DURATA = { M5: 300000, M15: 900000, M30: 1800000, H4: 4 * 3600000, D: 86400000, W: 7 * 86400000 };
+/* Fine della candela che inizia a ts: i mesi non durano tutti uguale. */
+const fineCandela = ts => pref.tf === "M" ? inizioCandela(ts + 33 * 86400000, "M") : ts + DURATA[pref.tf];
 const trova = id => g.getOverlays({ id })[0];
 /* Fissa l'intervallo reale (non quello delle candele): cosi' il profilo non cambia passando da W a D. */
 function intervallo(id) {
   const o = trova(id); if (!o?.name.startsWith("vp")) return;
   const t = o.points.map(p => p.timestamp).sort((a, b) => a - b);
   let a = null;
-  if (o.name === "vpIntervallo") { const i = dati.findIndex(d => d.timestamp > t[1]); a = i < 0 ? t[1] + DURATA[pref.tf] : dati[i].timestamp; }
-  g.overrideOverlay({ id, extendData: { ...o.extendData, da: t[0], a, giornaliero: pref.tf !== "H4" } });
+  if (o.name === "vpIntervallo") { const i = dati.findIndex(d => d.timestamp > t[1]); a = i < 0 ? fineCandela(t[1]) : dati[i].timestamp; }
+  g.overrideOverlay({ id, extendData: { ...o.extendData, da: t[0], a, giornaliero: !INTRAGIORNO.includes(pref.tf) } });
   profilo(id);
 }
 /* Con 23 ore la candela giornaliera inizia alle 21:00 della sera prima, anche se porta la data del giorno. */
@@ -851,7 +855,7 @@ function visibile() {
     if (!pronto || f <= i) return;
     $("vpVisibile").ariaBusy = "true";
     try {
-      const a = dati[f]?.timestamp, p = await api("profilo", { simbolo: pref.simbolo, ...limiti(dati[i].timestamp, a, pref.tf !== "H4"), righe: pref.vp.righe, area: pref.vp.area, asta: pref.vp.asta ? 1 : 0, tf: pref.tf });
+      const a = dati[f]?.timestamp, p = await api("profilo", { simbolo: pref.simbolo, ...limiti(dati[i].timestamp, a, !INTRAGIORNO.includes(pref.tf)), righe: pref.vp.righe, area: pref.vp.area, asta: pref.vp.asta ? 1 : 0, tf: pref.tf });
       if (n !== giroVisibile || mio !== giro) return;
       g.removeOverlay({ groupId: "visibile" });
       g.createOverlay({ name: "vpVisibile", groupId: "visibile", paneId: "candle_pane", lock: true, zLevel: -1, points: [dati[i], dati[f - 1]].map(d => ({ timestamp: d.timestamp, value: d.close })), extendData: { ...pref.vp, profilo: p } });
@@ -882,7 +886,7 @@ async function apri() {
     if (mio !== giro) return;
     ripristino = true;
     g.removeOverlay(); dati = r.candele; esempio = r.esempio; chiusura = r.chiusura || null;
-    const stesso = g.getSymbol()?.ticker === pref.simbolo && g.getPeriod()?.type === PERIODI[pref.tf].type;
+    const stesso = g.getSymbol()?.ticker === pref.simbolo && g.getPeriod()?.type === PERIODI[pref.tf].type && g.getPeriod().span === PERIODI[pref.tf].span;
     if (stesso) g.resetData();
     else { g.setSymbol({ ticker: pref.simbolo, pricePrecision: 2, volumePrecision: 0 }); g.setPeriod(PERIODI[pref.tf]); }
     for (const d of disegni) {
@@ -907,6 +911,19 @@ async function apri() {
     disegnaPosizioni(); visibile(); aggiornaPrezzo(); notaEma(); caricaMercato(mio); caricaBilanci(mio);
   } catch (e) { if (mio === giro) $("messaggio").textContent = e.message; }
 }
+
+/* Dentro la giornata le candele nate dal prezzo vivo sono approssimate e mancano quelle passate a pagina nascosta: ogni 5 minuti e al ritorno si rileggono.
+   Non mentre disegni o guardi il passato, per non spostarti il grafico. */
+async function rinfresca() {
+  if (!pronto || document.hidden || griglia.aperta() || inCorso || !INTRAGIORNO.includes(pref.tf) || g.getVisibleRange().to < dati.length) return;
+  const mio = giro;
+  try {
+    const r = await api("candele", { simbolo: pref.simbolo, tf: pref.tf, ore: pref.ore }); if (mio !== giro || inCorso || !pronto || g.getVisibleRange().to < dati.length) return;
+    const destra = g.getOffsetRightDistance(); dati = r.candele; g.resetData(); g.setOffsetRightDistance(destra); aggiornaPrezzo();
+  } catch {} /* restano le candele di prima */
+}
+setInterval(rinfresca, 300000);
+let nascosta = 0; document.addEventListener("visibilitychange", () => { if (document.hidden) nascosta = Date.now(); else if (Date.now() - nascosta > 60000) rinfresca(); });
 
 /* ---------- Prezzo in tempo reale ---------- */
 /* Variazione dall'ultima chiusura ufficiale e, fuori dalla seduta, linea del prezzo attuale sul grafico. */
@@ -1079,7 +1096,7 @@ for (const h of document.querySelectorAll("aside>section[id]:not(#scelto)>h2")) 
 /* ---------- Comandi ---------- */
 $("cerca").onsubmit = e => { e.preventDefault(); const s = $("simbolo").value.trim().toUpperCase().replace(/^[A-Z]+\s*:\s*/, ""); if (s) { pref.simbolo = s; $("simbolo").blur(); apri(); } };
 $("tf").onclick = e => { const v = e.target.dataset.v; if (v && v !== pref.tf) { pref.tf = v; ricarica(); } };
-$("ore").onclick = e => { const v = e.target.dataset.v; if (v && v !== pref.ore) { pref.ore = v; apri(); } };
+$("ore").onclick = e => { const v = e.target.dataset.v; if (v && v !== pref.ore) { pref.ore = v; ricarica(); } };
 $("tipo").onclick = e => { const v = e.target.dataset.v; if (v) { pref.tipo = v; vesti(g, v); attivo("tipo", x => x === v); griglia.tipo(v); ricorda(); } };
 $("indicatori").onclick = e => {
   const v = e.target.dataset.v; if (!v) return;
@@ -1093,5 +1110,5 @@ if (pref.indicatori.includes("VOL")) volumi();
 elencoEma(); disegnaEma();
 $("vpVisibile").classList.toggle("on", pref.visibile);
 api("modelli").then(m => { modelli = m; if (!$("scelto").hidden) elencoModelli(); }).catch(() => {}); /* senza server ci pensa apri() ad avvisare */
-window.__gb = { g, miei, carte: griglia.carte }; /* per le verifiche */
+window.__gb = { g, miei, rinfresca, carte: griglia.carte }; /* per le verifiche */
 ricarica(); griglia.carica(); aggiornaPosizioni(); aggiornaChiuse(); caricaAvvisi({ obiettivo: pref.obiettivo });
